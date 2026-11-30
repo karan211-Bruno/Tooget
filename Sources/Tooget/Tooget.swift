@@ -28,8 +28,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
     private let portField = NSTextField(string: "5950")
     private let connectButton = NSButton(title: "바로 연결", target: nil, action: nil)
     private let autoResolutionCheckbox = NSButton(checkboxWithTitle: "내 해상도에 자동 맞춤", target: nil, action: nil)
-    private let hanEngToggleButton = NSButton(title: "🇰🇷/🇺🇸/🇯🇵 한·영·일 전환", target: nil, action: nil)
-    private let statusBadge = NSTextField(labelWithString: "대기 중 • 구글/애플 메일 로그인 시 내 기기가 자동 연결됩니다")
+    private let hanEngToggleButton = NSButton(title: "🇰🇷/🇺🇸/🇯🇵 한·영·일 (⌘+Space)", target: nil, action: nil)
+    private let hotkeySettingsButton = NSButton(title: "⌨️ 핫키 설정", target: nil, action: nil)
+    private let statusBadge = NSTextField(labelWithString: "대기 중 • 한/영/일 전환 핫키: 왼쪽 Command + Space (⌘+Space)")
     private let canvasView = RemoteDesktopCanvasView(frame: .zero)
     private let hostLogView = NSTextView()
     private let hostPanel = NSView()
@@ -72,6 +73,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
         mainMenu.addItem(appMenuItem)
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "구글 / 애플 메일 계정 설정...", action: #selector(showAccountLoginDialog), keyEquivalent: "L")
+        appMenu.addItem(withTitle: "한/영/일 전환 핫키 설정...", action: #selector(showHotkeySettingsDialog), keyEquivalent: "K")
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Tooget 종료 (Cmd+Shift+Q)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "Q")
         appMenuItem.submenu = appMenu
@@ -138,6 +140,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
         hanEngToggleButton.target = self
         hanEngToggleButton.action = #selector(sendRemoteHanEngToggle)
 
+        hotkeySettingsButton.bezelStyle = .rounded
+        hotkeySettingsButton.target = self
+        hotkeySettingsButton.action = #selector(showHotkeySettingsDialog)
+
         topBar.addArrangedSubview(modeSegmented)
         topBar.addArrangedSubview(accountButton)
         topBar.addArrangedSubview(accountDevicesPopup)
@@ -146,6 +152,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
         topBar.addArrangedSubview(connectButton)
         topBar.addArrangedSubview(autoResolutionCheckbox)
         topBar.addArrangedSubview(hanEngToggleButton)
+        topBar.addArrangedSubview(hotkeySettingsButton)
 
         let bottomBar = NSView()
         bottomBar.wantsLayer = true
@@ -487,6 +494,52 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
 
     @objc private func sendRemoteHanEngToggle() {
         clientConnection?.send(type: .imeSyncRequest, payload: Data())
+        window.makeFirstResponder(canvasView)
+    }
+
+    @objc private func showHotkeySettingsDialog() {
+        let alert = NSAlert()
+        alert.messageText = "⌨️ 한 / 영 / 일 글자 전환 핫키(단축키) 설정"
+        alert.informativeText = """
+        원격 화면에서 글자(한국어 ↔ 영어 ↔ 일본어)를 전환할 핫키를 선택하세요.
+
+        [언어별 직통 핫키 (항상 활성)]
+        • Ctrl + Shift + 1 : 🇰🇷 한국어 (2벌식) 바로 전환
+        • Ctrl + Shift + 2 : 🇺🇸 영어 (ABC) 바로 전환
+        • Ctrl + Shift + 3 (또는 Ctrl+Shift+J) : 🇯🇵 일본어 (히라가나/한자) 바로 전환
+        """
+        alert.alertStyle = .informational
+
+        let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 360, height: 28), pullsDown: false)
+        let options: [(String, String)] = [
+            ("all", "✨ 왼쪽 Command + Space (⌘+Space) 및 모든 한/영/일 핫키 사용 (추천)"),
+            ("cmd_space", "⌘ 왼쪽 Command + Space 단독 사용"),
+            ("right_cmd", "⌘ 오른쪽 Command 키 단독 탭"),
+            ("right_opt", "⌥ 오른쪽 Option (Alt / 한영) 키 단독 탭"),
+            ("capslock", "⇪ Caps Lock 키"),
+            ("shift_space", "⇧ Shift + Space"),
+            ("ctrl_space", "⌃ Control + Space")
+        ]
+        for (_, title) in options {
+            popup.addItem(withTitle: title)
+        }
+        let current = canvasView.hotkeyMode
+        if let idx = options.firstIndex(where: { $0.0 == current }) {
+            popup.selectItem(at: idx)
+        }
+
+        alert.accessoryView = popup
+        alert.addButton(withTitle: "저장")
+        alert.addButton(withTitle: "취소")
+
+        if alert.runModal() == .alertFirstButtonReturn {
+            let selectedIdx = max(0, popup.indexOfSelectedItem)
+            let mode = options[selectedIdx].0
+            let title = options[selectedIdx].1
+            canvasView.hotkeyMode = mode
+            UserDefaults.standard.set(mode, forKey: "ToogetHotkeyMode")
+            statusBadge.stringValue = "핫키 설정 완료: \(title)"
+        }
         window.makeFirstResponder(canvasView)
     }
 

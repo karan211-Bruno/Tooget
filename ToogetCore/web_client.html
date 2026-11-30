@@ -130,6 +130,15 @@
       </select>
       <button class="han-eng" id="btnHanEng" title="원격 호스트의 한국어/영문/일본어 입력기를 전환합니다">🇰🇷/🇺🇸 한/영 전환</button>
       <button class="han-eng" id="btnJapanese" title="원격 호스트의 일본어(로마자→히라가나/한자 변환) 입력기를 켭니다">🇯🇵 일본어(かな)</button>
+      <select id="hotkeySelect" title="글자 전환(한/영/일) 핫키를 선택합니다 (Ctrl+Shift+1/2/3 직통 핫키는 항상 작동)">
+        <option value="all">⌨️ 핫키: 왼쪽 Command+Space (⌘+Space) 및 전체 허용</option>
+        <option value="cmd_space">⌨️ 핫키: 왼쪽 Command + Space (⌘+Space)</option>
+        <option value="right_cmd">⌨️ 핫키: 오른쪽 Command 단독 탭</option>
+        <option value="right_alt">⌨️ 핫키: 오른쪽 Alt(Option/한영) 단독 탭</option>
+        <option value="capslock">⌨️ 핫키: Caps Lock</option>
+        <option value="shift_space">⌨️ 핫키: Shift + Space</option>
+        <option value="ctrl_space">⌨️ 핫키: Ctrl + Space</option>
+      </select>
       <button id="btnMatchRes" class="primary">📐 내 화면에 해상도 맞춤</button>
       <button id="btnToggleVK">⌨️ 터치 키보드</button>
       <button id="btnShareMyScreen">📡 내 화면 공유(호스트)</button>
@@ -387,6 +396,16 @@
     });
 
     // Do NOT intercept keys when typing email inside the login modal!
+    const hotkeySelect = document.getElementById('hotkeySelect');
+    hotkeySelect.value = localStorage.getItem('tooget_hotkey_mode') || 'all';
+    hotkeySelect.addEventListener('change', () => {
+      localStorage.setItem('tooget_hotkey_mode', hotkeySelect.value);
+      statusText.textContent = `⌨️ 글자 전환 핫키 변경됨: ${hotkeySelect.options[hotkeySelect.selectedIndex].text} (직통: Ctrl+Shift+1 한국어, 2 영어, 3 일본어)`;
+      canvas.focus();
+    });
+
+    let pendingSoloModifier = null;
+
     window.addEventListener('keydown', (e) => {
       if (accountModal.classList.contains('open')) return;
       if (document.activeElement !== canvas) canvas.focus();
@@ -394,13 +413,46 @@
       e.stopPropagation();
 
       const code = e.code || '';
-      const isHanEngToggle = (
-        code === 'HangulMode' ||
-        code === 'KanaMode' ||
-        code === 'CapsLock' ||
-        (code === 'Space' && (e.ctrlKey || e.shiftKey)) ||
-        (code === 'AltRight' && clientPlatform === 'Windows')
-      );
+      const mode = hotkeySelect.value || 'all';
+
+      // Track solo tap of Right Command (MetaRight) or Right Alt/Option (AltRight)
+      if (code === 'MetaRight' || code === 'AltRight') {
+        pendingSoloModifier = code;
+      } else {
+        pendingSoloModifier = null;
+      }
+
+      // 1. Direct Language Hotkeys:
+      // Ctrl+Shift+1 -> 🇰🇷 한국어 (KoreanMode)
+      // Ctrl+Shift+2 -> 🇺🇸 영어 (EnglishMode)
+      // Ctrl+Shift+3 or Ctrl+Shift+J -> 🇯🇵 일본어 (JapaneseMode)
+      if (e.ctrlKey && e.shiftKey) {
+        if (code === 'Digit1') {
+          sendJSON({ type: 'keyEvent', universalCode: 'KoreanMode', isKeyDown: true, isAutoRepeat: false, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, isIMEToggle: true });
+          return;
+        } else if (code === 'Digit2') {
+          sendJSON({ type: 'keyEvent', universalCode: 'EnglishMode', isKeyDown: true, isAutoRepeat: false, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, isIMEToggle: true });
+          return;
+        } else if (code === 'Digit3' || code === 'KeyJ') {
+          sendJSON({ type: 'keyEvent', universalCode: 'JapaneseMode', isKeyDown: true, isAutoRepeat: false, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, isIMEToggle: true });
+          return;
+        }
+      }
+
+      // 2. Configurable Toggle Hotkeys (Left Command+Space, CapsLock, Shift+Space, Ctrl+Space, HangulMode, KanaMode)
+      const isCmdSpace = (code === 'Space' && e.metaKey) && (mode === 'all' || mode === 'cmd_space');
+      const isCapsToggle = (code === 'CapsLock') && (mode === 'all' || mode === 'capslock');
+      const isCtrlSpace = (code === 'Space' && e.ctrlKey) && (mode === 'all' || mode === 'ctrl_space');
+      const isShiftSpace = (code === 'Space' && e.shiftKey) && (mode === 'all' || mode === 'shift_space');
+      const isDedicatedKey = (code === 'HangulMode' || code === 'Lang1' || code === 'F18');
+      const isJapaneseKey = (code === 'KanaMode' || code === 'JapaneseMode');
+
+      if (isJapaneseKey) {
+        sendJSON({ type: 'keyEvent', universalCode: 'JapaneseMode', isKeyDown: true, isAutoRepeat: false, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, isIMEToggle: true });
+        return;
+      }
+
+      const isHanEngToggle = isCmdSpace || isCapsToggle || isCtrlSpace || isShiftSpace || isDedicatedKey;
 
       sendJSON({
         type: 'keyEvent',
@@ -420,6 +472,27 @@
       e.preventDefault();
       e.stopPropagation();
       const code = e.code || '';
+      const mode = hotkeySelect.value || 'all';
+
+      // Trigger Han/Eng/JP switch when Right Command or Right Alt/Option is tapped alone and released!
+      if ((code === 'MetaRight' || code === 'AltRight') && pendingSoloModifier === code) {
+        pendingSoloModifier = null;
+        const allowRightCmd = (code === 'MetaRight') && (mode === 'all' || mode === 'right_cmd');
+        const allowRightAlt = (code === 'AltRight') && (mode === 'all' || mode === 'right_alt');
+        if (allowRightCmd || allowRightAlt) {
+          sendJSON({
+            type: 'keyEvent',
+            universalCode: 'HangulMode',
+            isKeyDown: true,
+            isAutoRepeat: false,
+            shiftKey: false, ctrlKey: false, altKey: false, metaKey: false,
+            isIMEToggle: true
+          });
+          return;
+        }
+      }
+      pendingSoloModifier = null;
+
       sendJSON({
         type: 'keyEvent',
         universalCode: code,

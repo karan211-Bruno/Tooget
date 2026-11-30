@@ -16,6 +16,9 @@ public final class RemoteDesktopCanvasView: NSView {
     private var trackingArea: NSTrackingArea?
     private var resizeDebounceWorkItem: DispatchWorkItem?
     private var lastSentSize: CGSize = .zero
+    /// Tracks solo modifier tap (e.g. Right Command 54 or Right Option 61 pressed & released alone) for instant Han/Eng/JP switching
+    private var pendingSoloModifierKeyCode: UInt16?
+    public var hotkeyMode: String = UserDefaults.standard.string(forKey: "ToogetHotkeyMode") ?? "all"
 
     public override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -130,8 +133,8 @@ public final class RemoteDesktopCanvasView: NSView {
         let rawFlags = UInt64(event.cgEvent?.flags.rawValue ?? UInt64(event.modifierFlags.rawValue))
         let universal = UniversalKeyMap.macKeyCodeToUniversal(keyCode)
 
-        // Caps Lock (57) toggles Korean/English on the remote host (whether macOS, Windows, or Ubuntu)
-        if keyCode == 57 {
+        // 1. Caps Lock (57) toggles Korean/English/Japanese on the remote host
+        if keyCode == 57 && (hotkeyMode == "all" || hotkeyMode == "capslock") {
             KoreanIMESafeInputEngine.shared.lockClientToEnglishABC()
             onKeyEvent?(KeyEventPayload(
                 keyCode: keyCode,
@@ -156,6 +159,33 @@ public final class RemoteDesktopCanvasView: NSView {
 
         let isDown = !flagForKey.isEmpty && event.modifierFlags.contains(flagForKey)
 
+        // 2. Right Command (54) or Right Option/Alt (61) Solo-Tap Hotkey for Korean/English/Japanese toggle!
+        // When pressed alone and released without any other key in between, triggers instant language switch.
+        if keyCode == 54 || keyCode == 61 {
+            let allowed = (hotkeyMode == "all") ||
+                          (hotkeyMode == "right_cmd" && keyCode == 54) ||
+                          (hotkeyMode == "right_opt" && keyCode == 61)
+            if allowed {
+                if isDown {
+                    pendingSoloModifierKeyCode = keyCode
+                } else if pendingSoloModifierKeyCode == keyCode {
+                    pendingSoloModifierKeyCode = nil
+                    KoreanIMESafeInputEngine.shared.lockClientToEnglishABC()
+                    onKeyEvent?(KeyEventPayload(
+                        keyCode: keyCode,
+                        universalCode: "HangulMode",
+                        isKeyDown: true,
+                        isAutoRepeat: false,
+                        rawFlags: 0,
+                        isIMEToggle: true
+                    ))
+                    return
+                }
+            }
+        } else if isDown {
+            pendingSoloModifierKeyCode = nil
+        }
+
         onKeyEvent?(KeyEventPayload(
             keyCode: keyCode,
             universalCode: universal,
@@ -171,18 +201,39 @@ public final class RemoteDesktopCanvasView: NSView {
     }
 
     private func handleRawKey(event: NSEvent, isDown: Bool) {
+        pendingSoloModifierKeyCode = nil
         KoreanIMESafeInputEngine.shared.lockClientToEnglishABC()
 
         let keyCode = event.keyCode
         let rawFlags = UInt64(event.cgEvent?.flags.rawValue ?? UInt64(event.modifierFlags.rawValue))
         let universal = UniversalKeyMap.macKeyCodeToUniversal(keyCode)
 
-        // Support Ctrl+Space, Shift+Space (Windows/Ubuntu convention), or F18 (Karabiner convention) as Korean/English toggle
-        let isCtrlSpace = (keyCode == 49 && event.modifierFlags.contains(.control))
-        let isShiftSpace = (keyCode == 49 && event.modifierFlags.contains(.shift))
-        let isF18Toggle = (keyCode == 79 || keyCode == 104)
+        // Direct Language Hotkeys:
+        // Ctrl+Shift+1 -> 🇰🇷 한국어 (KoreanMode)
+        // Ctrl+Shift+2 -> 🇺🇸 영어 (EnglishMode)
+        // Ctrl+Shift+3 or Ctrl+Shift+J -> 🇯🇵 일본어 (JapaneseMode)
+        if event.modifierFlags.contains([.control, .shift]) {
+            if keyCode == 18 { // '1'
+                onKeyEvent?(KeyEventPayload(keyCode: keyCode, universalCode: "KoreanMode", isKeyDown: isDown, isAutoRepeat: false, rawFlags: 0, isIMEToggle: true))
+                return
+            } else if keyCode == 19 { // '2'
+                onKeyEvent?(KeyEventPayload(keyCode: keyCode, universalCode: "EnglishMode", isKeyDown: isDown, isAutoRepeat: false, rawFlags: 0, isIMEToggle: true))
+                return
+            } else if keyCode == 20 || keyCode == 38 { // '3' or 'J'
+                onKeyEvent?(KeyEventPayload(keyCode: keyCode, universalCode: "JapaneseMode", isKeyDown: isDown, isAutoRepeat: false, rawFlags: 0, isIMEToggle: true))
+                return
+            }
+        }
 
-        if isCtrlSpace || isShiftSpace || isF18Toggle {
+        // Toggle Hotkeys:
+        // 1. Left Command + Space (⌘ + Space) — Primary Korean / English / Japanese cycle hotkey!
+        // 2. Ctrl + Space, Shift + Space, or F18/F19/Kana (79, 80, 104)
+        let isCmdSpace = (keyCode == 49 && event.modifierFlags.contains(.command)) && (hotkeyMode == "all" || hotkeyMode == "cmd_space")
+        let isCtrlSpace = (keyCode == 49 && event.modifierFlags.contains(.control)) && (hotkeyMode == "all" || hotkeyMode == "ctrl_space")
+        let isShiftSpace = (keyCode == 49 && event.modifierFlags.contains(.shift)) && (hotkeyMode == "all" || hotkeyMode == "shift_space")
+        let isF18Toggle = (keyCode == 79 || keyCode == 80 || keyCode == 104)
+
+        if isCmdSpace || isCtrlSpace || isShiftSpace || isF18Toggle {
             onKeyEvent?(KeyEventPayload(
                 keyCode: keyCode,
                 universalCode: "HangulMode",

@@ -78,6 +78,26 @@ public final class KoreanIMESafeInputEngine {
     }
 
     @discardableResult
+    public func switchHostToKoreanInputSource() -> String {
+        let switched = selectInputSource(matchingAny: [
+            "com.apple.inputmethod.Korean.2SetKorean",
+            "com.apple.inputmethod.Korean",
+            "com.apple.inputmethod.Korean.3SetKorean",
+            "com.apple.inputmethod.Korean.390Sebulshik"
+        ])
+        if !switched {
+            injectShortcutKey(virtualKey: 49, flags: .maskControl)
+        }
+        return currentInputSourceDisplayName()
+    }
+
+    @discardableResult
+    public func switchHostToEnglishInputSource() -> String {
+        _ = selectInputSource(matchingAny: ["com.apple.keylayout.ABC", "com.apple.keylayout.US"])
+        return currentInputSourceDisplayName()
+    }
+
+    @discardableResult
     public func switchHostToJapaneseInputSource() -> String {
         let switched = selectInputSource(matchingAny: [
             "com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese",
@@ -150,15 +170,21 @@ public final class KoreanIMESafeInputEngine {
 
     /// Translates incoming key events from macOS, Windows, or Ubuntu clients into native macOS CGKeyCode events.
     public func injectKeyEvent(_ payload: KeyEventPayload) {
-        if payload.universalCode == "JapaneseMode" || payload.universalCode == "KanaMode" {
+        if payload.universalCode == "KoreanMode" {
             if payload.isKeyDown {
-                _ = switchHostToJapaneseInputSource()
+                _ = switchHostToKoreanInputSource()
             }
             return
         }
-        if payload.universalCode == "Eisu" || payload.universalCode == "Lang2" {
+        if payload.universalCode == "EnglishMode" || payload.universalCode == "Eisu" || payload.universalCode == "Lang2" {
             if payload.isKeyDown {
-                _ = selectInputSource(matchingAny: ["com.apple.keylayout.ABC", "com.apple.keylayout.US"])
+                _ = switchHostToEnglishInputSource()
+            }
+            return
+        }
+        if payload.universalCode == "JapaneseMode" || payload.universalCode == "KanaMode" {
+            if payload.isKeyDown {
+                _ = switchHostToJapaneseInputSource()
             }
             return
         }

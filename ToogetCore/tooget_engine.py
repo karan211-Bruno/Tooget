@@ -249,7 +249,53 @@ class CrossPlatformInputInjector:
             self.current_ime_state = "🇯🇵 Ubuntu 일본어 (Mozc / Zenkaku_Hankaku) 전환됨"
         return self.current_ime_state
 
+    def switch_to_korean(self) -> str:
+        """Directly switches Host IME to Korean (2-Set Hangul)."""
+        if self.target_mode == "android_adb":
+            self._adb_cmd(["shell", "input", "keyevent", "204"])
+            self.current_ime_state = "🇰🇷 Android 한국어 전환됨"
+            return self.current_ime_state
+        if HOST_OS == "Darwin":
+            return self.toggle_korean_english()
+        elif HOST_OS == "Windows":
+            self._inject_windows_vk(0x15, 0x72, True)
+            self._inject_windows_vk(0x15, 0x72, False)
+            self.current_ime_state = "🇰🇷 Windows 한국어 (VK_HANGUL) 전환됨"
+        elif HOST_OS == "Linux":
+            if shutil.which("ibus"):
+                subprocess.Popen(["ibus", "engine", "hangul"])
+            elif shutil.which("fcitx5-remote"):
+                subprocess.Popen(["fcitx5-remote", "-s", "hangul"])
+            elif shutil.which("xdotool"):
+                subprocess.Popen(["xdotool", "key", "Hangul"])
+            self.current_ime_state = "🇰🇷 Ubuntu 한국어 (Hangul) 전환됨"
+        return self.current_ime_state
+
+    def switch_to_english(self) -> str:
+        """Directly switches Host IME to English (ABC / US)."""
+        if HOST_OS == "Linux":
+            if shutil.which("ibus"):
+                subprocess.Popen(["ibus", "engine", "xkb:us::eng"])
+            elif shutil.which("fcitx5-remote"):
+                subprocess.Popen(["fcitx5-remote", "-c"])
+            self.current_ime_state = "🇺🇸 Ubuntu 영문 (ABC) 전환됨"
+            return self.current_ime_state
+        elif HOST_OS == "Darwin":
+            self._inject_mac_key(102, True)  # macOS Eisu (英数) forces English ABC
+            self._inject_mac_key(102, False)
+            self.current_ime_state = "🇺🇸 macOS 영문 (ABC) 전환됨"
+            return self.current_ime_state
+        return self.toggle_korean_english()
+
     def inject_key(self, universal_code: str, is_down: bool, shift: bool = False, ctrl: bool = False, alt: bool = False, meta: bool = False, is_ime_toggle: bool = False):
+        if universal_code == "KoreanMode":
+            if is_down:
+                self.switch_to_korean()
+            return
+        if universal_code in ("EnglishMode", "Eisu", "Lang2"):
+            if is_down:
+                self.switch_to_english()
+            return
         if universal_code in ("JapaneseMode", "KanaMode"):
             if is_down:
                 self.switch_to_japanese()
