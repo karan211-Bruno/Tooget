@@ -311,6 +311,20 @@ class ToogetServer:
             writer.write(resp)
             await writer.drain()
             writer.close()
+        elif path in ("/icon-192.png", "/icon-512.png", "/apple-touch-icon.png", "/tooget.png", "/tooget.ico"):
+            icon_file = Path(__file__).parent / path.lstrip("/")
+            if icon_file.exists():
+                ibytes = icon_file.read_bytes()
+                ctype = "image/x-icon" if path.endswith(".ico") else "image/png"
+                resp = (
+                    "HTTP/1.1 200 OK\r\n"
+                    f"Content-Type: {ctype}\r\n"
+                    f"Content-Length: {len(ibytes)}\r\n"
+                    "Cache-Control: public, max-age=86400\r\n\r\n"
+                ).encode("utf-8") + ibytes
+                writer.write(resp)
+                await writer.drain()
+            writer.close()
         else:
             html_bytes = self.web_html_path.read_bytes()
             resp = (

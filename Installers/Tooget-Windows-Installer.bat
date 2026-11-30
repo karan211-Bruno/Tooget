@@ -33,11 +33,13 @@ powershell -NoProfile -Command ^
   "$s1 = $ws.CreateShortcut(\"$desktop\Tooget.lnk\"); " ^
   "$s1.TargetPath = \"%INSTALL_DIR%\run_windows.bat\"; " ^
   "$s1.WorkingDirectory = \"%INSTALL_DIR%\"; " ^
+  "$s1.IconLocation = \"%INSTALL_DIR%\tooget.ico,0\"; " ^
   "$s1.Description = \"Tooget (구글/애플 자동 연결 원격 데스크톱)\"; " ^
   "$s1.Save(); " ^
   "$s2 = $ws.CreateShortcut(\"$startMenu\Tooget.lnk\"); " ^
   "$s2.TargetPath = \"%INSTALL_DIR%\run_windows.bat\"; " ^
   "$s2.WorkingDirectory = \"%INSTALL_DIR%\"; " ^
+  "$s2.IconLocation = \"%INSTALL_DIR%\tooget.ico,0\"; " ^
   "$s2.Save();"
 
 echo [4/4] Windows 시작 시 백그라운드 호스트 자동 실행 등록 여부

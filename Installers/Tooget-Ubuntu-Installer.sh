@@ -39,6 +39,7 @@ cat << EOF > "$APP_DIR/tooget.desktop"
 Name=Tooget
 Comment=Tooget — 구글/애플 계정 자동 연결 & 한글 자모분리 0% 원격 데스크톱
 Exec=$INSTALL_DIR/run_tooget.sh --connect 127.0.0.1
+Icon=$INSTALL_DIR/tooget.png
 Terminal=false
 Type=Application
 Categories=Network;RemoteAccess;
