@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-UniversalRemote — Cross-Platform Host, Client & WebRTC/WebSocket Gateway
+Tooget — Cross-Platform Host, Client & WebRTC/WebSocket Gateway
 Supports ALL 25 combinations across:
   1. macOS (Mac mini / MacBook)
   2. Windows 10 / 11

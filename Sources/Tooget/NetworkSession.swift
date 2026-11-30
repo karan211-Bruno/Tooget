@@ -11,7 +11,7 @@ public final class PacketConnection {
     public let connection: NWConnection
     public weak var delegate: PacketReceiverDelegate?
     private var receiveBuffer = Data()
-    private let queue = DispatchQueue(label: "com.macremote.network", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "com.tooget.network", qos: .userInteractive)
 
     public init(connection: NWConnection) {
         self.connection = connection
@@ -94,7 +94,7 @@ public struct VideoConfigPayload: Codable {
 }
 
 /// Host Server running on the Mac mini.
-/// Listens on TCP port (default 5950), advertises via Bonjour (`_macremote._tcp`),
+/// Listens on TCP port (default 5950), advertises via Bonjour (`_tooget._tcp`),
 /// matches client MacBook resolution dynamically, streams 60fps H.264 video,
 /// and injects raw CGKeyCode keyboard events for 100% Jamo-safe Korean input.
 public final class RemoteHostServer: VideoEncoderDelegate, PacketReceiverDelegate {
@@ -104,7 +104,7 @@ public final class RemoteHostServer: VideoEncoderDelegate, PacketReceiverDelegat
     private var activeClient: PacketConnection?
     private let captureEncoder = ScreenCaptureAndEncoder()
     private var cachedConfig: VideoConfigPayload?
-    private let serverQueue = DispatchQueue(label: "com.macremote.hostserver", qos: .userInteractive)
+    private let serverQueue = DispatchQueue(label: "com.tooget.hostserver", qos: .userInteractive)
 
     public init() {
         captureEncoder.delegate = self
@@ -117,16 +117,16 @@ public final class RemoteHostServer: VideoEncoderDelegate, PacketReceiverDelegat
         params.includePeerToPeer = true
 
         guard let nwPort = NWEndpoint.Port(rawValue: port) else {
-            throw NSError(domain: "MacRemote", code: -2, userInfo: [NSLocalizedDescriptionKey: "Invalid port \(port)"])
+            throw NSError(domain: "Tooget", code: -2, userInfo: [NSLocalizedDescriptionKey: "Invalid port \(port)"])
         }
 
         let listener = try NWListener(using: params, on: nwPort)
-        listener.service = NWListener.Service(name: Host.current().localizedName ?? "Mac mini", type: "_macremote._tcp")
+        listener.service = NWListener.Service(name: Host.current().localizedName ?? "Mac mini", type: "_tooget._tcp")
 
         listener.stateUpdateHandler = { [weak self] state in
             switch state {
             case .ready:
-                self?.log("호스트 서버 대기 중 (포트: \(port), Bonjour: _macremote._tcp)")
+                self?.log("호스트 서버 대기 중 (포트: \(port), Bonjour: _tooget._tcp)")
             case .failed(let err):
                 self?.log("호스트 서버 오류: \(err.localizedDescription)")
             default:

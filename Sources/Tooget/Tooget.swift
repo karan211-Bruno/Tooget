@@ -3,7 +3,7 @@ import Network
 import Foundation
 
 @main
-public struct MacRemoteApp {
+public struct ToogetApp {
     public static func main() {
         let app = NSApplication.shared
         let delegate = AppDelegate()
@@ -73,7 +73,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "구글 / 애플 메일 계정 설정...", action: #selector(showAccountLoginDialog), keyEquivalent: "L")
         appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(withTitle: "MacRemote 종료 (Cmd+Shift+Q)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "Q")
+        appMenu.addItem(withTitle: "Tooget 종료 (Cmd+Shift+Q)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "Q")
         appMenuItem.submenu = appMenu
         NSApp.mainMenu = mainMenu
     }
@@ -93,7 +93,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
             backing: .buffered,
             defer: false
         )
-        window.title = "MacRemote v2.0 — 구글/애플 계정 자동 연결 & 해상도 맞춤 & 한글 자모분리 0%"
+        window.title = "Tooget v2.0 — 구글/애플 계정 자동 연결 & 해상도 맞춤 & 한글 자모분리 0%"
         window.minSize = NSSize(width: 960, height: 620)
         window.collectionBehavior = [.fullScreenPrimary]
 
@@ -211,7 +211,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
         hostLogView.font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
         hostLogView.string = """
         ====================================================================
-        🖥 MacRemote v2.0 호스트 모드 (구글 / 애플 메일 계정 자동 연결 지원)
+        🖥 Tooget v2.0 호스트 모드 (구글 / 애플 메일 계정 자동 연결 지원)
         ====================================================================
         1. [구글 메일 (@gmail.com) / 애플 메일 (@icloud.com) 자동 연결]
            • 상단 '👤 구글 / 애플 메일 로그인'에서 동일한 이메일로 로그인해 두면,
@@ -410,7 +410,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
     }
 
     private func startBonjourBrowser() {
-        let desc = NWBrowser.Descriptor.bonjour(type: "_macremote._tcp", domain: nil)
+        let desc = NWBrowser.Descriptor.bonjour(type: "_tooget._tcp", domain: nil)
         let browser = NWBrowser(for: desc, using: .tcp)
         browser.browseResultsChangedHandler = { [weak self] results, _ in
             DispatchQueue.main.async {

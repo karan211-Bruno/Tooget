@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-UniversalRemote Cloud Account & Auto-Discovery Engine (Google Mail / Apple Mail Login)
+ToogetCore Cloud Account & Auto-Discovery Engine (Google Mail / Apple Mail Login)
 
 How Jump Desktop Connect style Email Login & Auto-Connection works:
 1. User signs in with their Google Mail (@gmail.com / Google Workspace) or Apple Mail (@icloud.com / @me.com / Apple ID)
@@ -32,7 +32,7 @@ import uuid
 from pathlib import Path
 from typing import Dict, List, Optional
 
-CONFIG_DIR = Path.home() / ".universal_remote"
+CONFIG_DIR = Path.home() / ".tooget"
 ACCOUNT_FILE = CONFIG_DIR / "account.json"
 DEVICES_CACHE_FILE = CONFIG_DIR / "devices_cache.json"
 MULTICAST_PORT = 5952
@@ -103,13 +103,13 @@ def detect_cloud_sync_registry_paths() -> List[Path]:
             if entry.is_dir() and ("GoogleDrive" in entry.name or "OneDrive" in entry.name):
                 my_drive = entry / "내 드라이브"
                 if my_drive.exists():
-                    paths.append(my_drive / "Programs" / "MacRemote" / ".cloud_registry")
+                    paths.append(my_drive / "Programs" / "Tooget" / ".cloud_registry")
                 else:
-                    paths.append(entry / ".universal_remote_registry")
+                    paths.append(entry / ".tooget_registry")
 
     icloud_mac = home / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
     if icloud_mac.exists():
-        paths.append(icloud_mac / "UniversalRemote" / ".cloud_registry")
+        paths.append(icloud_mac / "ToogetCore" / ".cloud_registry")
 
     # 2. Windows Google Drive (G:\My Drive or %USERPROFILE%\Google Drive) & iCloudDrive
     if platform.system() == "Windows":
@@ -117,10 +117,10 @@ def detect_cloud_sync_registry_paths() -> List[Path]:
             for sub in ["My Drive", "내 드라이브"]:
                 p = Path(f"{drive_letter}:\\{sub}")
                 if p.exists():
-                    paths.append(p / "Programs" / "MacRemote" / ".cloud_registry")
+                    paths.append(p / "Programs" / "Tooget" / ".cloud_registry")
         win_icloud = home / "iCloudDrive"
         if win_icloud.exists():
-            paths.append(win_icloud / "UniversalRemote" / ".cloud_registry")
+            paths.append(win_icloud / "ToogetCore" / ".cloud_registry")
 
     # 3. Local config fallback
     paths.append(CONFIG_DIR / "cloud_registry")
@@ -209,7 +209,7 @@ class AccountDiscoveryManager:
             ACCOUNT_FILE.unlink()
 
     def _compute_account_hash(self, email: str, access_code: str) -> str:
-        raw = f"universalremote-v2::{email.lower()}::{access_code}".encode("utf-8")
+        raw = f"tooget-v2::{email.lower()}::{access_code}".encode("utf-8")
         return hashlib.sha256(raw).hexdigest()[:24]
 
     def build_presence_record(self) -> dict:

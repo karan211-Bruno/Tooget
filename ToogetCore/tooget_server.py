@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-UniversalRemote Unified Cross-Platform Server & Mobile Bridge
+ToogetCore Unified Cross-Platform Server & Mobile Bridge
 Runs natively on:
   - macOS
   - Windows 10 / 11
@@ -31,7 +31,7 @@ import time
 from pathlib import Path
 from typing import Optional, Set
 
-from universal_engine import (
+from tooget_engine import (
     HOST_OS,
     UNIVERSAL_KEY_TABLE,
     CrossPlatformInputInjector,
@@ -58,7 +58,7 @@ class CrossPlatformScreenCapturer:
         self.adb_serial = adb_serial
         self.target_width = 1920
         self.target_height = 1200
-        self._temp_file = os.path.join(tempfile.gettempdir(), f"universal_remote_frame_{os.getpid()}.jpg")
+        self._temp_file = os.path.join(tempfile.gettempdir(), f"tooget_frame_{os.getpid()}.jpg")
 
     def set_target_resolution(self, width: int, height: int):
         self.target_width = max(640, min(3840, int(width)))
@@ -159,7 +159,7 @@ class CrossPlatformScreenCapturer:
 # ============================================================================
 # ZERO-DEPENDENCY ASYNC HTTP + WEBSOCKET + NATIVE TCP (5950) SERVER
 # ============================================================================
-class UniversalRemoteServer:
+class ToogetServer:
     def __init__(self, http_port: int = 8080, tcp_port: int = 5950, target_mode: str = "native", adb_serial: Optional[str] = None, email: Optional[str] = None):
         self.http_port = http_port
         self.tcp_port = tcp_port
@@ -183,10 +183,10 @@ class UniversalRemoteServer:
         local_ip = self._get_local_ip()
         acct_label = self.account_mgr.email or "Not signed in yet (Sign in via Web UI or --email)"
         print("=" * 74)
-        print(f"🌐 UniversalRemote v2.0 Cross-Platform Server Started on {HOST_OS}")
+        print(f"🌐 Tooget v2.0 Cross-Platform Server Started on {HOST_OS}")
         print("=" * 74)
         print(f"  • Web / iPad / Android / Windows / Ubuntu / Mac URL : http://{local_ip}:{self.http_port}")
-        print(f"  • Native MacRemote / Desktop TCP Port               : {local_ip}:{self.tcp_port}")
+        print(f"  • Native Tooget / Desktop TCP Port               : {local_ip}:{self.tcp_port}")
         print(f"  • Google / Apple Account Auto-Discovery             : {acct_label}")
         print("  • Supported Combinations                            : All 25 OS Pairs (Mac/Win/Ubuntu/iPad/Android)")
         print("  • Korean IME Protection                             : 100% Raw Hardware Scancode (Zero Jamo Separation)")
@@ -207,12 +207,12 @@ class UniversalRemoteServer:
             return "127.0.0.1"
 
     # ------------------------------------------------------------------------
-    # Native TCP Protocol (Port 5950) — Interoperates directly with MacRemote.app
+    # Native TCP Protocol (Port 5950) — Interoperates directly with Tooget.app
     # ------------------------------------------------------------------------
     async def handle_native_tcp(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
         self.tcp_clients.add(writer)
         try:
-            await self.send_tcp_status(writer, "Connected to UniversalRemote Host")
+            await self.send_tcp_status(writer, "Connected to Tooget Host")
             while True:
                 header = await reader.readexactly(5)
                 pkt_type = header[0]
@@ -488,7 +488,7 @@ class UniversalRemoteServer:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="UniversalRemote Cross-Platform Server (Mac/Windows/Ubuntu/iPad/Android)")
+    parser = argparse.ArgumentParser(description="Tooget Cross-Platform Server (Mac/Windows/Ubuntu/iPad/Android)")
     parser.add_argument("--http-port", type=int, default=8080, help="Web / iPad / Android PWA Client & Host port (default: 8080)")
     parser.add_argument("--tcp-port", type=int, default=5950, help="Native Desktop TCP port (default: 5950)")
     parser.add_argument("--android-host", action="store_true", help="Host an Android phone/tablet screen & keyboard via ADB")
@@ -497,7 +497,7 @@ def main():
     args = parser.parse_args()
 
     mode = "android_adb" if args.android_host else "native"
-    server = UniversalRemoteServer(
+    server = ToogetServer(
         http_port=args.http_port,
         tcp_port=args.tcp_port,
         target_mode=mode,
@@ -507,7 +507,7 @@ def main():
     try:
         asyncio.run(server.start())
     except KeyboardInterrupt:
-        print("\nUniversalRemote stopped.")
+        print("\nTooget stopped.")
 
 
 if __name__ == "__main__":

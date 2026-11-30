@@ -1,7 +1,7 @@
 {
-  "name": "UniversalRemote (한글 자모분리 0% 원격 데스크톱)",
-  "short_name": "UniversalRemote",
-  "description": "Google/Apple 메일 자동 연결 & 해상도 자동 맞춤 & 한글 자모분리 0% 크로스 플랫폼 원격 데스크톱",
+  "name": "Tooget (한글 자모분리 0% 크로스 플랫폼 원격 데스크톱)",
+  "short_name": "Tooget",
+  "description": "Tooget — Google/Apple 메일 자동 연결 & 해상도 자동 맞춤 & 한글 자모분리 0% 크로스 플랫폼 원격 데스크톱",
   "start_url": "/",
   "display": "standalone",
   "orientation": "any",

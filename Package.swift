@@ -2,16 +2,16 @@
 import PackageDescription
 
 let package = Package(
-    name: "MacRemote",
+    name: "Tooget",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .executable(name: "MacRemote", targets: ["MacRemote"])
+        .executable(name: "Tooget", targets: ["Tooget"])
     ],
     targets: [
         .executableTarget(
-            name: "MacRemote",
+            name: "Tooget",
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("ScreenCaptureKit"),
@@ -25,8 +25,8 @@ let package = Package(
             ]
         ),
         .testTarget(
-            name: "MacRemoteTests",
-            dependencies: ["MacRemote"]
+            name: "ToogetTests",
+            dependencies: ["Tooget"]
         )
     ]
 )

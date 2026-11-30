@@ -20,7 +20,7 @@ public struct AccountPeerDevice: Codable {
 /// Native macOS Google Mail & Apple Mail Account Manager & Auto-Discovery Engine.
 /// Fully interoperable with `account_discovery.py` on Windows, Ubuntu, iPadOS, and Android!
 /// When the user signs in with their Google Mail (@gmail.com) or Apple Mail (@icloud.com / Apple ID):
-/// 1. Derives the exact same SHA-256 `account_hash` (`universalremote-v2::<email>::<access_code>`).
+/// 1. Derives the exact same SHA-256 `account_hash` (`tooget-v2::<email>::<access_code>`).
 /// 2. Syncs encrypted presence over UDP Broadcast (Port 5952), Google Drive (`~/Library/CloudStorage/GoogleDrive-*`),
 ///    and iCloud Drive (`~/Library/Mobile Documents/com~apple~CloudDocs`), plus Tailscale VPN IPs.
 /// 3. Automatically discovers all devices logged into the same Google/Apple email and connects with 1 click!
@@ -37,7 +37,7 @@ public final class AccountDiscoveryService {
     public private(set) var deviceID: String = ""
     public private(set) var peers: [String: AccountPeerDevice] = [:]
 
-    private let configDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".universal_remote")
+    private let configDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".tooget")
     private var timer: Timer?
     private var udpSocketFD: Int32 = -1
     private let multicastPort: UInt16 = 5952
@@ -137,7 +137,7 @@ public final class AccountDiscoveryService {
     }
 
     private func computeAccountHash(email: String, accessCode: String) -> String {
-        let raw = "universalremote-v2::\(email.lowercased())::\(accessCode)"
+        let raw = "tooget-v2::\(email.lowercased())::\(accessCode)"
         let digest = SHA256.hash(data: Data(raw.utf8))
         let hex = digest.map { String(format: "%02x", $0) }.joined()
         return String(hex.prefix(24))
@@ -232,9 +232,9 @@ public final class AccountDiscoveryService {
             for item in items where item.lastPathComponent.contains("GoogleDrive") {
                 let myDrive = item.appendingPathComponent("내 드라이브")
                 if FileManager.default.fileExists(atPath: myDrive.path) {
-                    dirs.append(myDrive.appendingPathComponent("Programs/MacRemote/.cloud_registry"))
+                    dirs.append(myDrive.appendingPathComponent("Programs/Tooget/.cloud_registry"))
                 } else {
-                    dirs.append(item.appendingPathComponent(".universal_remote_registry"))
+                    dirs.append(item.appendingPathComponent(".tooget_registry"))
                 }
             }
         }
@@ -242,7 +242,7 @@ public final class AccountDiscoveryService {
         // 2. Apple iCloud Drive folder
         let icloud = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
         if FileManager.default.fileExists(atPath: icloud.path) {
-            dirs.append(icloud.appendingPathComponent("UniversalRemote/.cloud_registry"))
+            dirs.append(icloud.appendingPathComponent("ToogetCore/.cloud_registry"))
         }
 
         // 3. Local config registry
@@ -292,7 +292,7 @@ public final class AccountDiscoveryService {
                 }
                 if bytesRead > 0 {
                     let data = Data(bytes: buffer, count: bytesRead)
-                    if var peer = try? JSONDecoder().decode(AccountPeerDevice.self, from: data) {
+                    if let peer = try? JSONDecoder().decode(AccountPeerDevice.self, from: data) {
                         DispatchQueue.main.async {
                             if !self.accountHash.isEmpty && peer.account_hash == self.accountHash {
                                 self.peers[peer.device_id] = peer

@@ -1,7 +1,7 @@
 import XCTest
-@testable import MacRemote
+@testable import Tooget
 
-final class MacRemoteTests: XCTestCase {
+final class ToogetTests: XCTestCase {
     func testKoreanKeyEventPacketEncoding() throws {
         // 'ㅎ' on Mac 2-Set keyboard corresponds to physical ANSI 'G' key (CGKeyCode 5)
         let original = KeyEventPayload(

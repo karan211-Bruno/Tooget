@@ -16,7 +16,7 @@ public final class ScreenCaptureAndEncoder: NSObject, SCStreamOutput, SCStreamDe
 
     private var stream: SCStream?
     private var compressionSession: VTCompressionSession?
-    private let captureQueue = DispatchQueue(label: "com.macremote.captureQueue", qos: .userInteractive)
+    private let captureQueue = DispatchQueue(label: "com.tooget.captureQueue", qos: .userInteractive)
     private var currentWidth: Int = 1920
     private var currentHeight: Int = 1200
     private var forceNextKeyframe: Bool = true
@@ -35,7 +35,7 @@ public final class ScreenCaptureAndEncoder: NSObject, SCStreamOutput, SCStreamDe
 
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let mainDisplay = content.displays.first else {
-            throw NSError(domain: "MacRemote", code: -1, userInfo: [NSLocalizedDescriptionKey: "디스플레이를 찾을 수 없습니다."])
+            throw NSError(domain: "Tooget", code: -1, userInfo: [NSLocalizedDescriptionKey: "디스플레이를 찾을 수 없습니다."])
         }
 
         let filter = SCContentFilter(display: mainDisplay, excludingWindows: [])
@@ -125,7 +125,7 @@ public final class ScreenCaptureAndEncoder: NSObject, SCStreamOutput, SCStreamDe
         )
 
         guard status == noErr, let session = session else {
-            throw NSError(domain: "MacRemote.VideoToolbox", code: Int(status), userInfo: [NSLocalizedDescriptionKey: "VTCompressionSessionCreate failed (\(status))"])
+            throw NSError(domain: "Tooget.VideoToolbox", code: Int(status), userInfo: [NSLocalizedDescriptionKey: "VTCompressionSessionCreate failed (\(status))"])
         }
 
         VTSessionSetProperty(session, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
