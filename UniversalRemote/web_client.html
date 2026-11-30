@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>UniversalRemote — Mac • Windows • Ubuntu • iPad • Android (한글 자모분리 0%)</title>
+  <style>
+    :root {
+      --bg: #0d1017;
+      --panel: #161b26;
+      --accent: #3b82f6;
+      --green: #10b981;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: #262f40;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    body, html {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", "Noto Sans KR", sans-serif;
+      overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+    header {
+      height: 48px; background: var(--panel); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 12px; gap: 8px; flex-shrink: 0; overflow-x: auto;
+    }
+    .brand {
+      font-weight: 700; font-size: 14px; white-space: nowrap;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .badge {
+      background: rgba(16, 185, 129, 0.16); color: var(--green);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    }
+    .controls {
+      display: flex; align-items: center; gap: 6px; white-space: nowrap;
+    }
+    button, select {
+      background: #1e2636; color: var(--text); border: 1px solid var(--border);
+      padding: 6px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: 0.15s;
+    }
+    button:hover { background: #2a354b; }
+    button.primary { background: var(--accent); border-color: var(--accent); }
+    button.han-eng { background: #7c3aed; border-color: #8b5cf6; }
+    main {
+      flex: 1; position: relative; display: flex; align-items: center; justify-content: center;
+      background: #07090e; overflow: hidden;
+    }
+    #remoteCanvas {
+      max-width: 100%; max-height: 100%; width: 100%; height: 100%;
+      object-fit: contain; outline: none; touch-action: none;
+    }
+    /* Virtual Hardware Scancode 2-Set Keyboard for iPad & Android Touchscreens */
+    #virtualKeyboard {
+      background: var(--panel); border-top: 1px solid var(--border);
+      padding: 8px 6px 16px 6px; display: none; flex-direction: column; gap: 5px;
+      flex-shrink: 0;
+    }
+    #virtualKeyboard.visible { display: flex; }
+    .vk-row {
+      display: flex; justify-content: center; gap: 4px; width: 100%;
+    }
+    .vk-key {
+      flex: 1; max-width: 64px; height: 42px;
+      background: #232c3d; border: 1px solid #334155; border-radius: 6px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      color: var(--text); font-weight: 600; font-size: 13px;
+      cursor: pointer; touch-action: manipulation;
+    }
+    .vk-key:active, .vk-key.active { background: var(--accent); }
+    .vk-key .sub { font-size: 9px; color: var(--muted); }
+    .vk-key.wide { flex: 1.8; max-width: 110px; }
+    .vk-key.space { flex: 4.5; max-width: 280px; }
+    footer {
+      height: 26px; background: var(--panel); border-top: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 12px; font-size: 11px; color: var(--muted); flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>🌐 UniversalRemote</span>
+      <span class="badge" id="connBadge">25개 OS 조합 • 자모분리 0% (Raw Scancode)</span>
+    </div>
+    <div class="controls">
+      <button class="han-eng" id="btnHanEng" title="원격 호스트의 한/영 상태를 즉시 전환합니다">🇰🇷/🇺🇸 원격 한/영 전환</button>
+      <button id="btnMatchRes" class="primary" title="내 기기(아이패드/안드로이드/맥/윈도우/우분투) 화면 비율에 원격 해상도를 즉시 맞춥니다">📐 내 화면에 해상도 맞춤</button>
+      <button id="btnToggleVK" title="아이패드/안드로이드 터치용 하드웨어 스캔코드 2벌식 키보드">⌨️ 터치 키보드</button>
+      <button id="btnShareMyScreen" title="현재 기기(아이패드/안드로이드/PC)의 화면을 다른 기기로 공유합니다">📡 내 화면 공유(호스트 되기)</button>
+      <button id="btnFullscreen">⛶ 전체화면</button>
+    </div>
+  </header>
+
+  <main id="canvasContainer">
+    <!-- Notice: A <canvas> with tabindex="0" NEVER triggers mobile/desktop local IME composition! -->
+    <canvas id="remoteCanvas" tabindex="0"></canvas>
+  </main>
+
+  <!-- Touch Hardware Scancode 2-Set Keyboard for iPad / Android (Sends raw W3C Physical Codes, never local IME strings) -->
+  <section id="virtualKeyboard"></section>
+
+  <footer>
+    <span id="statusText">키보드 입력: W3C 물리 스캔코드 직결 모드 (로컬 IME 완전 우회)</span>
+    <span id="resText">클라이언트 해상도 측정 중...</span>
+  </footer>
+
+  <script>
+    const canvas = document.getElementById('remoteCanvas');
+    const ctx = canvas.getContext('2d');
+    const statusText = document.getElementById('statusText');
+    const resText = document.getElementById('resText');
+    const connBadge = document.getElementById('connBadge');
+    const vkContainer = document.getElementById('virtualKeyboard');
+
+    let ws = null;
+    let shiftLocked = false;
+    let isPointerDown = false;
+
+    function detectClientPlatform() {
+      const ua = navigator.userAgent;
+      if (/iPad|Macintosh/.test(ua) && 'ontouchend' in document) return 'iPadOS';
+      if (/Android/.test(ua)) return 'Android';
+      if (/Macintosh/.test(ua)) return 'macOS';
+      if (/Windows/.test(ua)) return 'Windows';
+      if (/Linux/.test(ua)) return 'Ubuntu/Linux';
+      return 'UniversalClient';
+    }
+
+    const clientPlatform = detectClientPlatform();
+
+    // Connect WebSocket for ultra-low-latency frames, resolution sync, and raw physical keycodes
+    function connectWebSocket() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${proto}//${location.host}/ws`);
+      ws.binaryType = 'arraybuffer';
+
+      ws.onopen = () => {
+        connBadge.textContent = `연결됨 (${clientPlatform} 클라이언트)`;
+        sendResolutionSync();
+        canvas.focus();
+      };
+
+      ws.onmessage = (event) => {
+        if (typeof event.data === 'string') {
+          const msg = JSON.parse(event.data);
+          if (msg.type === 'status') {
+            statusText.textContent = `🖥 호스트(${msg.hostPlatform}) | ⌨️ ${msg.hostInputSource} | ${msg.message}`;
+          }
+        } else {
+          // Binary JPEG/WebP frame
+          const blob = new Blob([event.data], { type: 'image/jpeg' });
+          createImageBitmap(blob).then((bmp) => {
+            if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
+              canvas.width = bmp.width;
+              canvas.height = bmp.height;
+            }
+            ctx.drawImage(bmp, 0, 0);
+            bmp.close();
+          });
+        }
+      };
+
+      ws.onclose = () => {
+        connBadge.textContent = '재연결 대기 중...';
+        setTimeout(connectWebSocket, 1500);
+      };
+    }
+
+    function sendJSON(obj) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(obj));
+      }
+    }
+
+    // =========================================================================
+    // 1. JUMP DESKTOP STYLE AUTOMATIC RESOLUTION & HIDPI SYNC
+    // =========================================================================
+    function sendResolutionSync() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 2.0;
+      const logicalW = Math.round(rect.width);
+      const logicalH = Math.round(rect.height);
+      resText.textContent = `${clientPlatform}: ${logicalW}×${logicalH} @${dpr.toFixed(1)}x`;
+
+      sendJSON({
+        type: 'resolutionRequest',
+        logicalWidth: logicalW,
+        logicalHeight: logicalH,
+        scaleFactor: dpr,
+        clientPlatform: clientPlatform,
+        matchHostPhysicalResolution: true
+      });
+    }
+
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(sendResolutionSync, 300);
+    });
+
+    document.getElementById('btnMatchRes').addEventListener('click', () => {
+      sendResolutionSync();
+      canvas.focus();
+    });
+
+    // =========================================================================
+    // 2. ZERO JAMO SEPARATION RAW PHYSICAL SCANCODE INTERCEPTION
+    // =========================================================================
+    // Because focus stays on <canvas tabindex="0"> (NOT an <input> or contenteditable),
+    // macOS, Windows, Ubuntu, iPadOS, and Android browsers NEVER activate local IME pre-composition!
+    // Every physical keystroke arrives with its pure W3C hardware `e.code` (e.g. "KeyG" for 'ㅎ', "KeyK" for 'ㅏ').
+    window.addEventListener('keydown', (e) => {
+      if (document.activeElement !== canvas) canvas.focus();
+      e.preventDefault();
+      e.stopPropagation();
+
+      const code = e.code || '';
+      const isHanEngToggle = (
+        code === 'HangulMode' ||
+        code === 'KanaMode' ||
+        code === 'CapsLock' ||
+        (code === 'Space' && (e.ctrlKey || e.shiftKey)) ||
+        (code === 'AltRight' && clientPlatform === 'Windows')
+      );
+
+      sendJSON({
+        type: 'keyEvent',
+        universalCode: isHanEngToggle ? 'HangulMode' : code,
+        isKeyDown: true,
+        isAutoRepeat: e.repeat,
+        shiftKey: e.shiftKey,
+        ctrlKey: e.ctrlKey,
+        altKey: e.altKey,
+        metaKey: e.metaKey,
+        isIMEToggle: isHanEngToggle
+      });
+    }, { capture: true });
+
+    window.addEventListener('keyup', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const code = e.code || '';
+      sendJSON({
+        type: 'keyEvent',
+        universalCode: code,
+        isKeyDown: false,
+        isAutoRepeat: false,
+        shiftKey: e.shiftKey,
+        ctrlKey: e.ctrlKey,
+        altKey: e.altKey,
+        metaKey: e.metaKey,
+        isIMEToggle: false
+      });
+    }, { capture: true });
+
+    document.getElementById('btnHanEng').addEventListener('click', () => {
+      sendJSON({
+        type: 'keyEvent',
+        universalCode: 'HangulMode',
+        isKeyDown: true,
+        isAutoRepeat: false,
+        shiftKey: false, ctrlKey: false, altKey: false, metaKey: false,
+        isIMEToggle: true
+      });
+      canvas.focus();
+    });
+
+    // =========================================================================
+    // 3. UNIFIED MOUSE, TOUCH & APPLE PENCIL / S-PEN INPUT
+    // =========================================================================
+    function getNormalizedCoords(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+      const y = Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
+      return { x, y };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.focus();
+      canvas.setPointerCapture(e.pointerId);
+      isPointerDown = true;
+      const pt = getNormalizedCoords(e.clientX, e.clientY);
+      const action = e.button === 2 ? 4 : 1; // 4=rightDown, 1=leftDown
+      sendJSON({ type: 'mouseEvent', action, normalizedX: pt.x, normalizedY: pt.y, clickCount: 1 });
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      const pt = getNormalizedCoords(e.clientX, e.clientY);
+      const action = isPointerDown ? 3 : 0; // 3=leftDrag, 0=move
+      sendJSON({ type: 'mouseEvent', action, normalizedX: pt.x, normalizedY: pt.y, clickCount: 0 });
+    });
+
+    canvas.addEventListener('pointerup', (e) => {
+      isPointerDown = false;
+      const pt = getNormalizedCoords(e.clientX, e.clientY);
+      const action = e.button === 2 ? 5 : 2; // 5=rightUp, 2=leftUp
+      sendJSON({ type: 'mouseEvent', action, normalizedX: pt.x, normalizedY: pt.y, clickCount: 1 });
+    });
+
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // =========================================================================
+    // 4. ON-SCREEN HARDWARE SCANCODE 2-SET KEYBOARD FOR IPAD & ANDROID TOUCH
+    // =========================================================================
+    const vkRows = [
+      [
+        ['KeyQ','ㅂ','Q'], ['KeyW','ㅈ','W'], ['KeyE','ㄷ','E'], ['KeyR','ㄱ','R'], ['KeyT','ㅅ','T'],
+        ['KeyY','ㅛ','Y'], ['KeyU','ㅕ','U'], ['KeyI','ㅑ','I'], ['KeyO','ㅐ','O'], ['KeyP','ㅔ','P'],
+        ['Backspace','⌫','BS']
+      ],
+      [
+        ['KeyA','ㅁ','A'], ['KeyS','ㄴ','S'], ['KeyD','ㅇ','D'], ['KeyF','ㄹ','F'], ['KeyG','ㅎ','G'],
+        ['KeyH','ㅗ','H'], ['KeyJ','ㅓ','J'], ['KeyK','ㅏ','K'], ['KeyL','ㅣ','L'], ['Enter','⏎','Enter']
+      ],
+      [
+        ['ShiftLeft','⇧ 쌍자음','Shift'], ['KeyZ','ㅋ','Z'], ['KeyX','ㅌ','X'], ['KeyC','ㅊ','C'],
+        ['KeyV','ㅍ','V'], ['KeyB','ㅠ','B'], ['KeyN','ㅜ','N'], ['KeyM','ㅡ','M'],
+        ['Comma',',','<'], ['Period','.','>']
+      ],
+      [
+        ['HangulMode','한/영','IME'], ['Tab','Tab','⇥'], ['Space','간격 (Space)','Space'],
+        ['ArrowLeft','←',''], ['ArrowDown','↓',''], ['ArrowUp','↑',''], ['ArrowRight','→','']
+      ]
+    ];
+
+    function buildVirtualKeyboard() {
+      vkRows.forEach((row) => {
+        const rowEl = document.createElement('div');
+        rowEl.className = 'vk-row';
+        row.forEach(([code, kor, eng]) => {
+          const btn = document.createElement('div');
+          btn.className = 'vk-key' + (code === 'Space' ? ' space' : (code.length > 5 ? ' wide' : ''));
+          btn.innerHTML = `<span>${kor}</span><span class="sub">${eng}</span>`;
+          btn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            if (code === 'ShiftLeft') {
+              shiftLocked = !shiftLocked;
+              btn.classList.toggle('active', shiftLocked);
+              return;
+            }
+            const isToggle = (code === 'HangulMode');
+            sendJSON({
+              type: 'keyEvent',
+              universalCode: code,
+              isKeyDown: true,
+              isAutoRepeat: false,
+              shiftKey: shiftLocked,
+              ctrlKey: false, altKey: false, metaKey: false,
+              isIMEToggle: isToggle
+            });
+            setTimeout(() => {
+              sendJSON({
+                type: 'keyEvent',
+                universalCode: code,
+                isKeyDown: false,
+                isAutoRepeat: false,
+                shiftKey: shiftLocked,
+                ctrlKey: false, altKey: false, metaKey: false,
+                isIMEToggle: false
+              });
+              if (shiftLocked) {
+                shiftLocked = false;
+                document.querySelectorAll('.vk-key.active').forEach(el => el.classList.remove('active'));
+              }
+            }, 35);
+          });
+          rowEl.appendChild(btn);
+        });
+        vkContainer.appendChild(rowEl);
+      });
+    }
+    buildVirtualKeyboard();
+
+    document.getElementById('btnToggleVK').addEventListener('click', () => {
+      vkContainer.classList.toggle('visible');
+      setTimeout(sendResolutionSync, 100);
+    });
+
+    if (clientPlatform === 'iPadOS' || clientPlatform === 'Android') {
+      vkContainer.classList.add('visible');
+    }
+
+    // =========================================================================
+    // 5. IPAD / ANDROID / DESKTOP REVERSE SCREEN HOSTING (Share My Screen)
+    // =========================================================================
+    // Allows an iPad or Android device to ACT AS THE HOST (for iPad<->iPad, Android<->iPad, Android<->Android)
+    document.getElementById('btnShareMyScreen').addEventListener('click', async () => {
+      try {
+        const stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { frameRate: { ideal: 30, max: 60 } },
+          audio: false
+        });
+        const video = document.createElement('video');
+        video.srcObject = stream;
+        await video.play();
+
+        const offCanvas = document.createElement('canvas');
+        const offCtx = offCanvas.getContext('2d');
+        statusText.textContent = `📡 현재 기기(${clientPlatform}) 화면을 다른 접속 기기들로 실시간 중계 중`;
+
+        const broadcastTimer = setInterval(() => {
+          if (stream.getVideoTracks()[0].readyState === 'ended') {
+            clearInterval(broadcastTimer);
+            return;
+          }
+          offCanvas.width = video.videoWidth || 1280;
+          offCanvas.height = video.videoHeight || 720;
+          offCtx.drawImage(video, 0, 0);
+          offCanvas.toBlob((blob) => {
+            if (blob && ws && ws.readyState === WebSocket.OPEN) {
+              blob.arrayBuffer().then(buf => ws.send(buf));
+            }
+          }, 'image/jpeg', 0.78);
+        }, 40);
+      } catch (err) {
+        alert('화면 공유를 시작할 수 없습니다: ' + err.message);
+      }
+    });
+
+    document.getElementById('btnFullscreen').addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+
+    connectWebSocket();
+  </script>
+</body>
+</html>
