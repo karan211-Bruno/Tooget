@@ -37,6 +37,7 @@ from universal_engine import (
     CrossPlatformInputInjector,
     DisplayResolutionController,
 )
+from account_discovery import AccountDiscoveryManager
 
 # Optional high-speed screen grabbers (`mss` + `Pillow`) if installed; otherwise OS-native fast capture
 try:
@@ -159,26 +160,34 @@ class CrossPlatformScreenCapturer:
 # ZERO-DEPENDENCY ASYNC HTTP + WEBSOCKET + NATIVE TCP (5950) SERVER
 # ============================================================================
 class UniversalRemoteServer:
-    def __init__(self, http_port: int = 8080, tcp_port: int = 5950, target_mode: str = "native", adb_serial: Optional[str] = None):
+    def __init__(self, http_port: int = 8080, tcp_port: int = 5950, target_mode: str = "native", adb_serial: Optional[str] = None, email: Optional[str] = None):
         self.http_port = http_port
         self.tcp_port = tcp_port
         self.injector = CrossPlatformInputInjector(target_mode=target_mode, adb_serial=adb_serial)
         self.capturer = CrossPlatformScreenCapturer(target_mode=target_mode, adb_serial=adb_serial)
+        self.account_mgr = AccountDiscoveryManager(tcp_port=tcp_port, http_port=http_port, is_host=True)
+        if email:
+            provider = "apple" if any(d in email.lower() for d in ("icloud.com", "me.com", "mac.com")) else "google"
+            self.account_mgr.login(provider=provider, email=email)
         self.ws_clients: Set[asyncio.StreamWriter] = set()
         self.tcp_clients: Set[asyncio.StreamWriter] = set()
         self.mobile_broadcast_active = False
         self.web_html_path = Path(__file__).parent / "web_client.html"
+        self.manifest_path = Path(__file__).parent / "manifest.json"
 
     async def start(self):
+        self.account_mgr.start_background_discovery()
         http_server = await asyncio.start_server(self.handle_http_or_ws, "0.0.0.0", self.http_port)
         tcp_server = await asyncio.start_server(self.handle_native_tcp, "0.0.0.0", self.tcp_port)
 
         local_ip = self._get_local_ip()
+        acct_label = self.account_mgr.email or "Not signed in yet (Sign in via Web UI or --email)"
         print("=" * 74)
-        print(f"🌐 UniversalRemote Cross-Platform Server Started on {HOST_OS}")
+        print(f"🌐 UniversalRemote v2.0 Cross-Platform Server Started on {HOST_OS}")
         print("=" * 74)
         print(f"  • Web / iPad / Android / Windows / Ubuntu / Mac URL : http://{local_ip}:{self.http_port}")
         print(f"  • Native MacRemote / Desktop TCP Port               : {local_ip}:{self.tcp_port}")
+        print(f"  • Google / Apple Account Auto-Discovery             : {acct_label}")
         print("  • Supported Combinations                            : All 25 OS Pairs (Mac/Win/Ubuntu/iPad/Android)")
         print("  • Korean IME Protection                             : 100% Raw Hardware Scancode (Zero Jamo Separation)")
         print("=" * 74)
@@ -245,8 +254,14 @@ class UniversalRemoteServer:
             return
 
         headers_text = request_data.decode("utf-8", errors="ignore")
+        lines = headers_text.splitlines()
+        req_line = lines[0] if lines else "GET / HTTP/1.1"
+        parts = req_line.split()
+        method = parts[0].upper() if len(parts) > 0 else "GET"
+        path = parts[1] if len(parts) > 1 else "/"
+
         headers = {}
-        for line in headers_text.splitlines()[1:]:
+        for line in lines[1:]:
             if ":" in line:
                 k, v = line.split(":", 1)
                 headers[k.strip().lower()] = v.strip()
@@ -265,6 +280,37 @@ class UniversalRemoteServer:
             writer.write(handshake.encode("utf-8"))
             await writer.drain()
             await self.handle_websocket_client(reader, writer)
+            return
+
+        content_length = int(headers.get("content-length", "0"))
+        body_bytes = await reader.readexactly(content_length) if content_length > 0 else b""
+
+        if path == "/api/account" and method == "GET":
+            await self._send_json_response(writer, self.account_mgr.get_account_status())
+        elif path == "/api/login" and method == "POST":
+            try:
+                req_json = json.loads(body_bytes.decode("utf-8"))
+                status = self.account_mgr.login(
+                    provider=req_json.get("provider", "google"),
+                    email=req_json.get("email", ""),
+                    access_code=req_json.get("access_code", ""),
+                )
+                await self._send_json_response(writer, status)
+            except Exception as e:
+                await self._send_json_response(writer, {"error": str(e)}, status_code=400)
+        elif path == "/api/logout" and method == "POST":
+            self.account_mgr.logout()
+            await self._send_json_response(writer, self.account_mgr.get_account_status())
+        elif path == "/manifest.json":
+            m_bytes = self.manifest_path.read_bytes() if self.manifest_path.exists() else b"{}"
+            resp = (
+                "HTTP/1.1 200 OK\r\n"
+                "Content-Type: application/manifest+json; charset=utf-8\r\n"
+                f"Content-Length: {len(m_bytes)}\r\n\r\n"
+            ).encode("utf-8") + m_bytes
+            writer.write(resp)
+            await writer.drain()
+            writer.close()
         else:
             html_bytes = self.web_html_path.read_bytes()
             resp = (
@@ -276,6 +322,19 @@ class UniversalRemoteServer:
             writer.write(resp)
             await writer.drain()
             writer.close()
+
+    async def _send_json_response(self, writer: asyncio.StreamWriter, obj: dict, status_code: int = 200):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        status_text = "OK" if status_code == 200 else "Bad Request"
+        resp = (
+            f"HTTP/1.1 {status_code} {status_text}\r\n"
+            "Content-Type: application/json; charset=utf-8\r\n"
+            f"Content-Length: {len(body)}\r\n"
+            "Cache-Control: no-cache\r\n\r\n"
+        ).encode("utf-8") + body
+        writer.write(resp)
+        await writer.drain()
+        writer.close()
 
     async def handle_websocket_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
         self.ws_clients.add(writer)
@@ -434,6 +493,7 @@ def main():
     parser.add_argument("--tcp-port", type=int, default=5950, help="Native Desktop TCP port (default: 5950)")
     parser.add_argument("--android-host", action="store_true", help="Host an Android phone/tablet screen & keyboard via ADB")
     parser.add_argument("--adb-serial", type=str, default=None, help="Optional ADB device serial when hosting an Android device")
+    parser.add_argument("--email", type=str, default=None, help="Sign in with Google Mail (@gmail.com) or Apple Mail (@icloud.com) for automatic device pairing")
     args = parser.parse_args()
 
     mode = "android_adb" if args.android_host else "native"
@@ -442,6 +502,7 @@ def main():
         tcp_port=args.tcp_port,
         target_mode=mode,
         adb_serial=args.adb_serial,
+        email=args.email,
     )
     try:
         asyncio.run(server.start())

@@ -21,27 +21,29 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
     private var browser: NWBrowser?
 
     // UI Controls
-    private let modeSegmented = NSSegmentedControl(labels: ["💻 맥북 클라이언트 (원격 접속)", "🖥 맥미니 호스트 (화면 공유 서버)"], trackingMode: .selectOne, target: nil, action: nil)
+    private let modeSegmented = NSSegmentedControl(labels: ["💻 클라이언트 (원격 접속)", "🖥 호스트 (화면 공유 서버)"], trackingMode: .selectOne, target: nil, action: nil)
+    private let accountButton = NSButton(title: "👤 구글 / 애플 메일 로그인", target: nil, action: nil)
+    private let accountDevicesPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let hostAddressField = NSTextField(string: "127.0.0.1")
     private let portField = NSTextField(string: "5950")
-    private let connectButton = NSButton(title: "맥미니 연결", target: nil, action: nil)
-    private let autoResolutionCheckbox = NSButton(checkboxWithTitle: "내 맥북 해상도/비율에 맥미니 자동 맞춤 (HiDPI Retina)", target: nil, action: nil)
-    private let matchNowButton = NSButton(title: "지금 해상도 맞춤", target: nil, action: nil)
-    private let hanEngToggleButton = NSButton(title: "한/영 전환 (원격 맥미니)", target: nil, action: nil)
-    private let statusBadge = NSTextField(labelWithString: "대기 중 • 한글 자모 분리 방지(Raw CGKeyCode) 준비됨")
+    private let connectButton = NSButton(title: "바로 연결", target: nil, action: nil)
+    private let autoResolutionCheckbox = NSButton(checkboxWithTitle: "내 해상도에 자동 맞춤", target: nil, action: nil)
+    private let hanEngToggleButton = NSButton(title: "🇰🇷/🇺🇸 한/영 전환", target: nil, action: nil)
+    private let statusBadge = NSTextField(labelWithString: "대기 중 • 구글/애플 메일 로그인 시 내 기기가 자동 연결됩니다")
     private let canvasView = RemoteDesktopCanvasView(frame: .zero)
     private let hostLogView = NSTextView()
     private let hostPanel = NSView()
-    private var discoveredEndpoints: [NWBrowser.Result] = []
-    private let bonjourPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+
+    private var discoveredBonjourEndpoints: [NWBrowser.Result] = []
+    private var discoveredAccountPeers: [AccountPeerDevice] = []
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         setupMainMenu()
         setupWindow()
         setupCallbacks()
         startBonjourBrowser()
+        setupAccountDiscovery()
 
-        // Support CLI flags: `--host` to start directly as Mac mini Host, or `--connect <ip>`
         let args = CommandLine.arguments
         if args.contains("--host") {
             modeSegmented.selectedSegment = 1
@@ -69,6 +71,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
         let appMenuItem = NSMenuItem()
         mainMenu.addItem(appMenuItem)
         let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "구글 / 애플 메일 계정 설정...", action: #selector(showAccountLoginDialog), keyEquivalent: "L")
+        appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "MacRemote 종료 (Cmd+Shift+Q)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "Q")
         appMenuItem.submenu = appMenu
         NSApp.mainMenu = mainMenu
@@ -77,10 +81,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
     private func setupWindow() {
         let screenRect = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let initialRect = NSRect(
-            x: screenRect.midX - 640,
-            y: screenRect.midY - 420,
-            width: 1280,
-            height: 840
+            x: screenRect.midX - 660,
+            y: screenRect.midY - 430,
+            width: 1320,
+            height: 860
         )
 
         window = NSWindow(
@@ -89,34 +93,37 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
             backing: .buffered,
             defer: false
         )
-        window.title = "MacRemote — 해상도 자동 매칭 & 한글 자모분리 제로(0%) 원격 데스크톱"
-        window.minSize = NSSize(width: 900, height: 600)
+        window.title = "MacRemote v2.0 — 구글/애플 계정 자동 연결 & 해상도 맞춤 & 한글 자모분리 0%"
+        window.minSize = NSSize(width: 960, height: 620)
         window.collectionBehavior = [.fullScreenPrimary]
 
         guard let contentView = window.contentView else { return }
 
-        // Top Toolbar
         let topBar = NSStackView()
         topBar.orientation = .horizontal
         topBar.alignment = .centerY
-        topBar.spacing = 10
-        topBar.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
+        topBar.spacing = 8
+        topBar.edgeInsets = NSEdgeInsets(top: 8, left: 10, bottom: 8, right: 10)
         topBar.translatesAutoresizingMaskIntoConstraints = false
 
         modeSegmented.selectedSegment = 0
         modeSegmented.target = self
         modeSegmented.action = #selector(modeChanged)
 
-        bonjourPopup.addItem(withTitle: "자동 검색된 맥미니 선택...")
-        bonjourPopup.target = self
-        bonjourPopup.action = #selector(bonjourSelected)
-        bonjourPopup.widthAnchor.constraint(equalToConstant: 190).isActive = true
+        accountButton.bezelStyle = .rounded
+        accountButton.target = self
+        accountButton.action = #selector(showAccountLoginDialog)
 
-        hostAddressField.placeholderString = "맥미니 IP 또는 호스트명 (예: 192.168.0.10 / Tailscale IP)"
-        hostAddressField.widthAnchor.constraint(equalToConstant: 165).isActive = true
+        accountDevicesPopup.addItem(withTitle: "🔗 내 계정 기기 선택...")
+        accountDevicesPopup.target = self
+        accountDevicesPopup.action = #selector(accountDeviceSelected)
+        accountDevicesPopup.widthAnchor.constraint(equalToConstant: 220).isActive = true
+
+        hostAddressField.placeholderString = "IP 또는 호스트"
+        hostAddressField.widthAnchor.constraint(equalToConstant: 130).isActive = true
 
         portField.placeholderString = "포트"
-        portField.widthAnchor.constraint(equalToConstant: 58).isActive = true
+        portField.widthAnchor.constraint(equalToConstant: 52).isActive = true
 
         connectButton.bezelStyle = .rounded
         connectButton.keyEquivalent = "\r"
@@ -127,24 +134,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
         autoResolutionCheckbox.target = self
         autoResolutionCheckbox.action = #selector(syncClientResolutionNow)
 
-        matchNowButton.bezelStyle = .rounded
-        matchNowButton.target = self
-        matchNowButton.action = #selector(syncClientResolutionNow)
-
         hanEngToggleButton.bezelStyle = .rounded
         hanEngToggleButton.target = self
         hanEngToggleButton.action = #selector(sendRemoteHanEngToggle)
 
         topBar.addArrangedSubview(modeSegmented)
-        topBar.addArrangedSubview(bonjourPopup)
+        topBar.addArrangedSubview(accountButton)
+        topBar.addArrangedSubview(accountDevicesPopup)
         topBar.addArrangedSubview(hostAddressField)
         topBar.addArrangedSubview(portField)
         topBar.addArrangedSubview(connectButton)
         topBar.addArrangedSubview(autoResolutionCheckbox)
-        topBar.addArrangedSubview(matchNowButton)
         topBar.addArrangedSubview(hanEngToggleButton)
 
-        // Bottom Status Bar
         let bottomBar = NSView()
         bottomBar.wantsLayer = true
         bottomBar.layer?.backgroundColor = NSColor(calibratedWhite: 0.14, alpha: 1.0).cgColor
@@ -157,7 +159,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
 
         canvasView.translatesAutoresizingMaskIntoConstraints = false
 
-        // Host Mode Panel
         setupHostPanel()
         hostPanel.translatesAutoresizingMaskIntoConstraints = false
         hostPanel.isHidden = true
@@ -210,20 +211,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
         hostLogView.font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
         hostLogView.string = """
         ====================================================================
-        🖥 MacRemote 호스트 모드 (맥미니에서 실행)
+        🖥 MacRemote v2.0 호스트 모드 (구글 / 애플 메일 계정 자동 연결 지원)
         ====================================================================
-        1. [한글 자모 분리 원천 차단]
-           • 클라이언트(맥북)의 로컬 한글 조합(NSTextInputClient)을 우회하고,
-             순수 물리적 키보드 코드(Raw CGKeyCode)와 한/영 전환 신호만 수신합니다.
-           • 맥미니의 macOS 순정 한글 입력기가 직접 글자를 조합하므로 자모 분리가 절대 발생하지 않습니다.
+        1. [구글 메일 (@gmail.com) / 애플 메일 (@icloud.com) 자동 연결]
+           • 상단 '👤 구글 / 애플 메일 로그인'에서 동일한 이메일로 로그인해 두면,
+             맥북, 맥미니, 윈도우, 우분투, 아이패드, 안드로이드 어디서든 IP 입력 없이
+             '내 계정 기기 목록'에 자동으로 나타나며 클릭 한 번으로 즉시 연결됩니다!
+           • 내부 네트워크(Wi-Fi/LAN)뿐만 아니라 Google Drive / iCloud Drive 클라우드 동기화 및
+             Tailscale VPN IP까지 자동으로 탐색하여 외부에서도 바로 접속됩니다.
 
-        2. [점프 데스크톱 스타일 해상도 & HiDPI 자동 맞춤]
-           • 접속한 맥북의 창 크기 및 Retina 배율(2x)에 맞춰 맥미니 해상도와 H.264 60fps 스트림을 실시간 동기화합니다.
-           • 연결이 종료되면 맥미니의 원래 해상도로 자동 복구됩니다.
-
-        3. [필요한 macOS 권한 (맥미니)]
-           • 시스템 설정 > 개인정보 보호 및 보안 > 화면 및 시스템 오디오 녹화 (ScreenCaptureKit)
-           • 시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용 (CGEvent 키보드/마우스 제어)
+        2. [한글 자모 분리 0% 원천 차단 & 내 화면 해상도 자동 맞춤]
+           • 물리 키보드 스캔코드(Raw CGKeyCode / W3C Physical Code) 직결 방식으로 자모 분리가 없습니다.
+           • 접속하는 기기(맥북, 아이패드, 안드로이드, 윈도우, 우분투) 해상도에 맞춰 자동 조절됩니다.
         ====================================================================\n\n
         """
         scroll.documentView = hostLogView
@@ -235,6 +234,140 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
             scroll.trailingAnchor.constraint(equalTo: hostPanel.trailingAnchor, constant: -16),
             scroll.bottomAnchor.constraint(equalTo: hostPanel.bottomAnchor, constant: -16)
         ])
+    }
+
+    // MARK: - Google Mail & Apple Mail Account Login & Auto-Discovery
+
+    private func setupAccountDiscovery() {
+        let svc = AccountDiscoveryService.shared
+
+        svc.onAccountChanged = { [weak self] provider, email in
+            DispatchQueue.main.async {
+                self?.updateAccountButtonTitle(provider: provider, email: email)
+            }
+        }
+
+        svc.onPeersUpdated = { [weak self] peers in
+            DispatchQueue.main.async {
+                self?.discoveredAccountPeers = peers
+                self?.rebuildDeviceDropdown()
+            }
+        }
+
+        // If not logged in yet, check if a Google Drive email is already mounted on this Mac and sign in automatically
+        if svc.email.isEmpty, let suggested = svc.detectSystemEmailSuggestion() {
+            svc.login(provider: suggested.provider, email: suggested.email)
+        } else {
+            updateAccountButtonTitle(provider: svc.provider, email: svc.email)
+            svc.publishAndScanNow()
+        }
+    }
+
+    private func updateAccountButtonTitle(provider: String, email: String) {
+        if email.isEmpty {
+            accountButton.title = "👤 구글 / 애플 메일 로그인"
+        } else {
+            let icon = (provider == "apple") ? "🍎" : "🇬"
+            accountButton.title = "\(icon) \(email)"
+            statusBadge.stringValue = "계정 연결됨 (\(email)) • 같은 이메일로 로그인된 모든 기기가 자동 탐색됩니다"
+        }
+    }
+
+    private func rebuildDeviceDropdown() {
+        accountDevicesPopup.removeAllItems()
+        let acctEmail = AccountDiscoveryService.shared.email
+        let totalCount = discoveredAccountPeers.count + discoveredBonjourEndpoints.count
+        if acctEmail.isEmpty {
+            accountDevicesPopup.addItem(withTitle: "🔗 자동 검색 기기 (\(totalCount)대)")
+        } else {
+            accountDevicesPopup.addItem(withTitle: "🔗 내 계정 기기 (\(totalCount)대 • \(acctEmail))")
+        }
+
+        for peer in discoveredAccountPeers {
+            let isSelf = (peer.device_id == AccountDiscoveryService.shared.deviceID)
+            let tag = isSelf ? " (이 기기)" : ""
+            let icon = (peer.os == "macOS" || peer.os == "Darwin") ? "🖥" : (peer.os == "Windows" ? "🪟" : (peer.os == "Linux" ? "🐧" : "📱"))
+            accountDevicesPopup.addItem(withTitle: "\(icon) [계정] \(peer.device_name) — \(peer.primary_ip)\(tag)")
+        }
+
+        for res in discoveredBonjourEndpoints {
+            if case let .service(name, _, _, _) = res.endpoint {
+                accountDevicesPopup.addItem(withTitle: "📡 [로컬] \(name)")
+            }
+        }
+    }
+
+    @objc private func showAccountLoginDialog() {
+        let alert = NSAlert()
+        alert.messageText = "구글 메일(Google) 또는 애플 메일(Apple ID) 로그인"
+        alert.informativeText = "맥미니, 맥북, 윈도우, 우분투, 아이패드, 안드로이드에서 동일한 구글 메일(@gmail.com) 또는 애플 메일(@icloud.com)로 로그인하면 IP 입력 없이 서로 자동으로 찾아 연결됩니다."
+        alert.alertStyle = .informational
+
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 118))
+
+        let providerSeg = NSSegmentedControl(labels: ["🇬 Google 메일 (@gmail.com)", "🍎 Apple 메일 (@icloud.com)"], trackingMode: .selectOne, target: nil, action: nil)
+        providerSeg.frame = NSRect(x: 0, y: 84, width: 360, height: 28)
+        providerSeg.selectedSegment = (AccountDiscoveryService.shared.provider == "apple") ? 1 : 0
+
+        let emailLabel = NSTextField(labelWithString: "이메일 주소:")
+        emailLabel.frame = NSRect(x: 0, y: 48, width: 85, height: 22)
+
+        let emailInput = NSTextField(frame: NSRect(x: 90, y: 46, width: 270, height: 24))
+        emailInput.placeholderString = "example@gmail.com 또는 example@icloud.com"
+        emailInput.stringValue = AccountDiscoveryService.shared.email
+        if emailInput.stringValue.isEmpty, let suggested = AccountDiscoveryService.shared.detectSystemEmailSuggestion() {
+            emailInput.stringValue = suggested.email
+        }
+
+        let pinLabel = NSTextField(labelWithString: "보안 PIN(선택):")
+        pinLabel.frame = NSRect(x: 0, y: 12, width: 85, height: 22)
+
+        let pinInput = NSSecureTextField(frame: NSRect(x: 90, y: 10, width: 270, height: 24))
+        pinInput.placeholderString = "기기 간 추가 암호화 비밀번호 (비워두어도 됨)"
+        pinInput.stringValue = AccountDiscoveryService.shared.accessCode
+
+        container.addSubview(providerSeg)
+        container.addSubview(emailLabel)
+        container.addSubview(emailInput)
+        container.addSubview(pinLabel)
+        container.addSubview(pinInput)
+
+        alert.accessoryView = container
+        alert.addButton(withTitle: "로그인 및 기기 자동 연결")
+        alert.addButton(withTitle: "취소")
+        if !AccountDiscoveryService.shared.email.isEmpty {
+            alert.addButton(withTitle: "로그아웃")
+        }
+
+        let response = alert.runModal()
+        if response == .alertFirstButtonReturn {
+            let provider = (providerSeg.selectedSegment == 1) ? "apple" : "google"
+            let email = emailInput.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            let pin = pinInput.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !email.isEmpty {
+                AccountDiscoveryService.shared.login(provider: provider, email: email, accessCode: pin)
+            }
+        } else if response == .alertThirdButtonReturn {
+            AccountDiscoveryService.shared.logout()
+        }
+    }
+
+    @objc private func accountDeviceSelected() {
+        let idx = accountDevicesPopup.indexOfSelectedItem - 1
+        guard idx >= 0 else { return }
+
+        if idx < discoveredAccountPeers.count {
+            let peer = discoveredAccountPeers[idx]
+            hostAddressField.stringValue = peer.primary_ip
+            portField.stringValue = String(peer.tcp_port)
+            let host = NWEndpoint.Host(peer.primary_ip)
+            let port = NWEndpoint.Port(rawValue: UInt16(peer.tcp_port)) ?? .init(integerLiteral: 5950)
+            connectClient(to: .hostPort(host: host, port: port))
+        } else {
+            let bIdx = idx - discoveredAccountPeers.count
+            guard bIdx >= 0, bIdx < discoveredBonjourEndpoints.count else { return }
+            connectClient(to: discoveredBonjourEndpoints[bIdx].endpoint)
+        }
     }
 
     private func setupCallbacks() {
@@ -276,43 +409,26 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
         }
     }
 
-    // MARK: - Bonjour Auto-Discovery
-
     private func startBonjourBrowser() {
         let desc = NWBrowser.Descriptor.bonjour(type: "_macremote._tcp", domain: nil)
         let browser = NWBrowser(for: desc, using: .tcp)
         browser.browseResultsChangedHandler = { [weak self] results, _ in
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                self.discoveredEndpoints = Array(results)
-                self.bonjourPopup.removeAllItems()
-                self.bonjourPopup.addItem(withTitle: "자동 검색된 맥미니 (\(results.count)대)")
-                for res in results {
-                    if case let .service(name, _, _, _) = res.endpoint {
-                        self.bonjourPopup.addItem(withTitle: "🖥 \(name)")
-                    }
-                }
+                self.discoveredBonjourEndpoints = Array(results)
+                self.rebuildDeviceDropdown()
             }
         }
         browser.start(queue: .main)
         self.browser = browser
     }
 
-    @objc private func bonjourSelected() {
-        let idx = bonjourPopup.indexOfSelectedItem - 1
-        guard idx >= 0, idx < discoveredEndpoints.count else { return }
-        let endpoint = discoveredEndpoints[idx].endpoint
-        connectClient(to: endpoint)
-    }
-
-    // MARK: - Mode Switching & Connection Actions
-
     @objc private func modeChanged() {
         let isHostMode = (modeSegmented.selectedSegment == 1)
         canvasView.isHidden = isHostMode
         hostPanel.isHidden = !isHostMode
 
-        let clientControls: [NSControl] = [bonjourPopup, hostAddressField, connectButton, autoResolutionCheckbox, matchNowButton, hanEngToggleButton]
+        let clientControls: [NSControl] = [accountDevicesPopup, hostAddressField, connectButton, autoResolutionCheckbox, hanEngToggleButton]
         clientControls.forEach { $0.isHidden = isHostMode }
 
         if isHostMode {
@@ -321,12 +437,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
             let port = UInt16(portField.stringValue) ?? 5950
             do {
                 try hostServer.start(port: port)
+                AccountDiscoveryService.shared.publishAndScanNow()
             } catch {
                 statusBadge.stringValue = "호스트 시작 실패: \(error.localizedDescription)"
             }
         } else {
             hostServer.stop()
-            statusBadge.stringValue = "클라이언트 모드 • 맥미니 IP를 입력하거나 자동 검색에서 선택하세요"
+            statusBadge.stringValue = "클라이언트 모드 • 내 계정 기기 목록에서 선택하거나 IP로 연결하세요"
         }
     }
 
@@ -334,7 +451,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
         if let active = clientConnection {
             active.cancel()
             clientConnection = nil
-            connectButton.title = "맥미니 연결"
+            connectButton.title = "바로 연결"
             statusBadge.stringValue = "연결 해제됨"
             KoreanIMESafeInputEngine.shared.restoreClientInputSource()
             return
@@ -360,7 +477,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
         packetConn.start()
 
         connectButton.title = "연결 종료"
-        statusBadge.stringValue = "맥미니 연결 중... (\(endpoint))"
+        statusBadge.stringValue = "원격 기기 연결 중... (\(endpoint))"
         window.makeFirstResponder(canvasView)
     }
 
@@ -373,8 +490,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
         window.makeFirstResponder(canvasView)
     }
 
-    // MARK: - Client PacketReceiverDelegate
-
     public func connectionStateDidChange(_ state: NWConnection.State) {
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
@@ -385,11 +500,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
                 self.canvasView.triggerImmediateResolutionSync()
             case .failed(let err):
                 self.statusBadge.stringValue = "연결 오류: \(err.localizedDescription)"
-                self.connectButton.title = "맥미니 연결"
+                self.connectButton.title = "바로 연결"
                 self.clientConnection = nil
             case .cancelled:
                 self.statusBadge.stringValue = "연결 종료됨"
-                self.connectButton.title = "맥미니 연결"
+                self.connectButton.title = "바로 연결"
                 self.clientConnection = nil
             default:
                 break

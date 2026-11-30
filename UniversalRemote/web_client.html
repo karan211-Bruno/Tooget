@@ -6,7 +6,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>UniversalRemote — Mac • Windows • Ubuntu • iPad • Android (한글 자모분리 0%)</title>
+  <link rel="manifest" href="/manifest.json" />
+  <title>UniversalRemote v2.0 — Google/Apple 계정 자동 연결 • 한글 자모분리 0%</title>
   <style>
     :root {
       --bg: #0d1017;
@@ -26,7 +27,7 @@
       display: flex; flex-direction: column;
     }
     header {
-      height: 48px; background: var(--panel); border-bottom: 1px solid var(--border);
+      height: 50px; background: var(--panel); border-bottom: 1px solid var(--border);
       display: flex; align-items: center; justify-content: space-between;
       padding: 0 12px; gap: 8px; flex-shrink: 0; overflow-x: auto;
     }
@@ -42,13 +43,15 @@
     .controls {
       display: flex; align-items: center; gap: 6px; white-space: nowrap;
     }
-    button, select {
+    button, select, input {
       background: #1e2636; color: var(--text); border: 1px solid var(--border);
       padding: 6px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
       cursor: pointer; transition: 0.15s;
     }
+    input { cursor: text; user-select: text; -webkit-user-select: text; }
     button:hover { background: #2a354b; }
     button.primary { background: var(--accent); border-color: var(--accent); }
+    button.account-btn { background: #0f172a; border-color: #38bdf8; color: #38bdf8; }
     button.han-eng { background: #7c3aed; border-color: #8b5cf6; }
     main {
       flex: 1; position: relative; display: flex; align-items: center; justify-content: center;
@@ -58,6 +61,34 @@
       max-width: 100%; max-height: 100%; width: 100%; height: 100%;
       object-fit: contain; outline: none; touch-action: none;
     }
+    /* Account Login & My Devices Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
+      display: none; align-items: center; justify-content: center; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      width: 92%; max-width: 460px; padding: 20px; box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+    }
+    .modal h3 { margin: 0 0 8px 0; font-size: 16px; }
+    .modal p { margin: 0 0 14px 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+    .provider-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+    .provider-tabs button { flex: 1; padding: 9px; font-size: 13px; }
+    .provider-tabs button.active { background: var(--accent); border-color: var(--accent); color: white; }
+    .form-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .form-row label { font-size: 11px; color: var(--muted); }
+    .device-list {
+      margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px;
+      max-height: 190px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
+    }
+    .device-card {
+      background: #1e2636; border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 12px; display: flex; align-items: center; justify-content: space-between;
+    }
+    .device-card .info { display: flex; flex-direction: column; gap: 2px; }
+    .device-card .name { font-size: 13px; font-weight: 700; }
+    .device-card .meta { font-size: 11px; color: var(--muted); }
     /* Virtual Hardware Scancode 2-Set Keyboard for iPad & Android Touchscreens */
     #virtualKeyboard {
       background: var(--panel); border-top: 1px solid var(--border);
@@ -65,9 +96,7 @@
       flex-shrink: 0;
     }
     #virtualKeyboard.visible { display: flex; }
-    .vk-row {
-      display: flex; justify-content: center; gap: 4px; width: 100%;
-    }
+    .vk-row { display: flex; justify-content: center; gap: 4px; width: 100%; }
     .vk-key {
       flex: 1; max-width: 64px; height: 42px;
       background: #232c3d; border: 1px solid #334155; border-radius: 6px;
@@ -90,24 +119,52 @@
   <header>
     <div class="brand">
       <span>🌐 UniversalRemote</span>
-      <span class="badge" id="connBadge">25개 OS 조합 • 자모분리 0% (Raw Scancode)</span>
+      <span class="badge" id="connBadge">자모분리 0% • 해상도 자동 맞춤</span>
     </div>
     <div class="controls">
-      <button class="han-eng" id="btnHanEng" title="원격 호스트의 한/영 상태를 즉시 전환합니다">🇰🇷/🇺🇸 원격 한/영 전환</button>
-      <button id="btnMatchRes" class="primary" title="내 기기(아이패드/안드로이드/맥/윈도우/우분투) 화면 비율에 원격 해상도를 즉시 맞춥니다">📐 내 화면에 해상도 맞춤</button>
-      <button id="btnToggleVK" title="아이패드/안드로이드 터치용 하드웨어 스캔코드 2벌식 키보드">⌨️ 터치 키보드</button>
-      <button id="btnShareMyScreen" title="현재 기기(아이패드/안드로이드/PC)의 화면을 다른 기기로 공유합니다">📡 내 화면 공유(호스트 되기)</button>
+      <button class="account-btn" id="btnAccount">👤 구글 / 애플 메일 로그인</button>
+      <select id="deviceSelect" title="같은 구글/애플 이메일로 로그인된 내 기기들로 즉시 이동합니다">
+        <option value="">🔗 내 계정 기기 자동 연결...</option>
+      </select>
+      <button class="han-eng" id="btnHanEng">🇰🇷/🇺🇸 한/영 전환</button>
+      <button id="btnMatchRes" class="primary">📐 내 화면에 해상도 맞춤</button>
+      <button id="btnToggleVK">⌨️ 터치 키보드</button>
+      <button id="btnShareMyScreen">📡 내 화면 공유(호스트)</button>
+      <button id="btnInstallPWA" style="display:none;">⬇️ 앱 설치</button>
       <button id="btnFullscreen">⛶ 전체화면</button>
     </div>
   </header>
 
   <main id="canvasContainer">
-    <!-- Notice: A <canvas> with tabindex="0" NEVER triggers mobile/desktop local IME composition! -->
     <canvas id="remoteCanvas" tabindex="0"></canvas>
   </main>
 
-  <!-- Touch Hardware Scancode 2-Set Keyboard for iPad / Android (Sends raw W3C Physical Codes, never local IME strings) -->
   <section id="virtualKeyboard"></section>
+
+  <!-- Google Mail / Apple Mail Sign-In & Auto Device Discovery Modal -->
+  <div class="modal-backdrop" id="accountModal">
+    <div class="modal">
+      <h3>👤 구글 메일 / 애플 메일 계정으로 기기 자동 연결</h3>
+      <p>맥미니, 맥북, 윈도우, 우분투, 아이패드, 안드로이드에서 동일한 <b>Google 이메일(@gmail.com)</b> 또는 <b>Apple 이메일(@icloud.com)</b>로 로그인하면 IP 입력 없이 자동으로 서로 연결됩니다.</p>
+      <div class="provider-tabs">
+        <button id="tabGoogle" class="active" type="button">🇬 Google 메일 로그인</button>
+        <button id="tabApple" type="button">🍎 Apple 메일 로그인</button>
+      </div>
+      <div class="form-row">
+        <label>이메일 주소 (Google 또는 Apple ID)</label>
+        <input type="email" id="inputEmail" placeholder="example@gmail.com 또는 example@icloud.com" />
+      </div>
+      <div class="form-row">
+        <label>기기 보안 PIN (선택 사항 — 같은 PIN을 입력한 기기끼리만 연결)</label>
+        <input type="password" id="inputPin" placeholder="비워두거나 4~8자리 보안 코드 입력" />
+      </div>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button type="button" id="btnModalClose">닫기</button>
+        <button type="button" class="primary" id="btnModalLogin">로그인 및 내 기기 찾기</button>
+      </div>
+      <div class="device-list" id="modalDeviceList"></div>
+    </div>
+  </div>
 
   <footer>
     <span id="statusText">키보드 입력: W3C 물리 스캔코드 직결 모드 (로컬 IME 완전 우회)</span>
@@ -121,10 +178,29 @@
     const resText = document.getElementById('resText');
     const connBadge = document.getElementById('connBadge');
     const vkContainer = document.getElementById('virtualKeyboard');
+    const accountModal = document.getElementById('accountModal');
+    const deviceSelect = document.getElementById('deviceSelect');
 
     let ws = null;
     let shiftLocked = false;
     let isPointerDown = false;
+    let selectedProvider = 'google';
+    let deferredInstallPrompt = null;
+
+    // PWA Install Prompt for iPad / Android / Chrome / Edge
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      const btn = document.getElementById('btnInstallPWA');
+      btn.style.display = 'inline-block';
+      btn.onclick = async () => {
+        if (deferredInstallPrompt) {
+          deferredInstallPrompt.prompt();
+          deferredInstallPrompt = null;
+          btn.style.display = 'none';
+        }
+      };
+    });
 
     function detectClientPlatform() {
       const ua = navigator.userAgent;
@@ -138,14 +214,112 @@
 
     const clientPlatform = detectClientPlatform();
 
-    // Connect WebSocket for ultra-low-latency frames, resolution sync, and raw physical keycodes
+    // =========================================================================
+    // GOOGLE MAIL / APPLE MAIL LOGIN & AUTOMATIC DEVICE LIST
+    // =========================================================================
+    async function refreshAccountDevices() {
+      try {
+        const res = await fetch('/api/account');
+        const data = await res.json();
+        updateAccountUI(data);
+      } catch (e) {}
+    }
+
+    function updateAccountUI(data) {
+      const btnAccount = document.getElementById('btnAccount');
+      if (data.logged_in && data.email) {
+        const icon = data.provider === 'apple' ? '🍎' : '🇬';
+        btnAccount.textContent = `${icon} ${data.email}`;
+        document.getElementById('inputEmail').value = data.email;
+      } else {
+        btnAccount.textContent = '👤 구글 / 애플 메일 로그인';
+      }
+
+      // Populate top bar dropdown & modal list
+      deviceSelect.innerHTML = `<option value="">🔗 내 계정 기기 (${(data.devices || []).length}대)</option>`;
+      const modalList = document.getElementById('modalDeviceList');
+      modalList.innerHTML = '';
+
+      (data.devices || []).forEach((dev) => {
+        const url = `http://${dev.primary_ip}:${dev.http_port || 8080}`;
+        const tag = dev.is_self ? ' (현재 접속 호스트)' : '';
+        const opt = document.createElement('option');
+        opt.value = url;
+        opt.textContent = `🖥 ${dev.device_name} [${dev.os}] — ${dev.primary_ip}${tag}`;
+        deviceSelect.appendChild(opt);
+
+        const card = document.createElement('div');
+        card.className = 'device-card';
+        card.innerHTML = `
+          <div class="info">
+            <span class="name">${dev.device_name} (${dev.os})${tag}</span>
+            <span class="meta">IP: ${(dev.ips || [dev.primary_ip]).join(', ')} • 포트: ${dev.tcp_port}</span>
+          </div>
+          <button class="primary" onclick="location.href='${url}'">바로 연결</button>
+        `;
+        modalList.appendChild(card);
+      });
+    }
+
+    deviceSelect.addEventListener('change', () => {
+      if (deviceSelect.value) {
+        location.href = deviceSelect.value;
+      }
+    });
+
+    document.getElementById('btnAccount').addEventListener('click', () => {
+      accountModal.classList.add('open');
+      refreshAccountDevices();
+    });
+
+    document.getElementById('btnModalClose').addEventListener('click', () => {
+      accountModal.classList.remove('open');
+      canvas.focus();
+    });
+
+    document.getElementById('tabGoogle').addEventListener('click', () => {
+      selectedProvider = 'google';
+      document.getElementById('tabGoogle').classList.add('active');
+      document.getElementById('tabApple').classList.remove('active');
+      document.getElementById('inputEmail').placeholder = 'example@gmail.com';
+    });
+
+    document.getElementById('tabApple').addEventListener('click', () => {
+      selectedProvider = 'apple';
+      document.getElementById('tabApple').classList.add('active');
+      document.getElementById('tabGoogle').classList.remove('active');
+      document.getElementById('inputEmail').placeholder = 'example@icloud.com';
+    });
+
+    document.getElementById('btnModalLogin').addEventListener('click', async () => {
+      const email = document.getElementById('inputEmail').value.trim();
+      const access_code = document.getElementById('inputPin').value.trim();
+      if (!email || !email.includes('@')) {
+        alert('올바른 구글 메일(@gmail.com) 또는 애플 메일(@icloud.com) 주소를 입력해 주세요.');
+        return;
+      }
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: selectedProvider, email, access_code })
+      });
+      const data = await res.json();
+      updateAccountUI(data);
+    });
+
+    setInterval(refreshAccountDevices, 4000);
+    refreshAccountDevices();
+
+    // =========================================================================
+    // WEBSOCKET STREAMING & ZERO-JAMO KEYBOARD ENGINE
+    // =========================================================================
     function connectWebSocket() {
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
       ws = new WebSocket(`${proto}//${location.host}/ws`);
       ws.binaryType = 'arraybuffer';
 
       ws.onopen = () => {
-        connBadge.textContent = `연결됨 (${clientPlatform} 클라이언트)`;
+        connBadge.textContent = `연결됨 (${clientPlatform})`;
         sendResolutionSync();
         canvas.focus();
       };
@@ -157,7 +331,6 @@
             statusText.textContent = `🖥 호스트(${msg.hostPlatform}) | ⌨️ ${msg.hostInputSource} | ${msg.message}`;
           }
         } else {
-          // Binary JPEG/WebP frame
           const blob = new Blob([event.data], { type: 'image/jpeg' });
           createImageBitmap(blob).then((bmp) => {
             if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
@@ -182,9 +355,6 @@
       }
     }
 
-    // =========================================================================
-    // 1. JUMP DESKTOP STYLE AUTOMATIC RESOLUTION & HIDPI SYNC
-    // =========================================================================
     function sendResolutionSync() {
       const rect = canvas.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 2.0;
@@ -213,13 +383,9 @@
       canvas.focus();
     });
 
-    // =========================================================================
-    // 2. ZERO JAMO SEPARATION RAW PHYSICAL SCANCODE INTERCEPTION
-    // =========================================================================
-    // Because focus stays on <canvas tabindex="0"> (NOT an <input> or contenteditable),
-    // macOS, Windows, Ubuntu, iPadOS, and Android browsers NEVER activate local IME pre-composition!
-    // Every physical keystroke arrives with its pure W3C hardware `e.code` (e.g. "KeyG" for 'ㅎ', "KeyK" for 'ㅏ').
+    // Do NOT intercept keys when typing email inside the login modal!
     window.addEventListener('keydown', (e) => {
+      if (accountModal.classList.contains('open')) return;
       if (document.activeElement !== canvas) canvas.focus();
       e.preventDefault();
       e.stopPropagation();
@@ -247,6 +413,7 @@
     }, { capture: true });
 
     window.addEventListener('keyup', (e) => {
+      if (accountModal.classList.contains('open')) return;
       e.preventDefault();
       e.stopPropagation();
       const code = e.code || '';
@@ -275,9 +442,6 @@
       canvas.focus();
     });
 
-    // =========================================================================
-    // 3. UNIFIED MOUSE, TOUCH & APPLE PENCIL / S-PEN INPUT
-    // =========================================================================
     function getNormalizedCoords(clientX, clientY) {
       const rect = canvas.getBoundingClientRect();
       const x = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
@@ -290,28 +454,25 @@
       canvas.setPointerCapture(e.pointerId);
       isPointerDown = true;
       const pt = getNormalizedCoords(e.clientX, e.clientY);
-      const action = e.button === 2 ? 4 : 1; // 4=rightDown, 1=leftDown
+      const action = e.button === 2 ? 4 : 1;
       sendJSON({ type: 'mouseEvent', action, normalizedX: pt.x, normalizedY: pt.y, clickCount: 1 });
     });
 
     canvas.addEventListener('pointermove', (e) => {
       const pt = getNormalizedCoords(e.clientX, e.clientY);
-      const action = isPointerDown ? 3 : 0; // 3=leftDrag, 0=move
+      const action = isPointerDown ? 3 : 0;
       sendJSON({ type: 'mouseEvent', action, normalizedX: pt.x, normalizedY: pt.y, clickCount: 0 });
     });
 
     canvas.addEventListener('pointerup', (e) => {
       isPointerDown = false;
       const pt = getNormalizedCoords(e.clientX, e.clientY);
-      const action = e.button === 2 ? 5 : 2; // 5=rightUp, 2=leftUp
+      const action = e.button === 2 ? 5 : 2;
       sendJSON({ type: 'mouseEvent', action, normalizedX: pt.x, normalizedY: pt.y, clickCount: 1 });
     });
 
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    // =========================================================================
-    // 4. ON-SCREEN HARDWARE SCANCODE 2-SET KEYBOARD FOR IPAD & ANDROID TOUCH
-    // =========================================================================
     const vkRows = [
       [
         ['KeyQ','ㅂ','Q'], ['KeyW','ㅈ','W'], ['KeyE','ㄷ','E'], ['KeyR','ㄱ','R'], ['KeyT','ㅅ','T'],
@@ -390,10 +551,6 @@
       vkContainer.classList.add('visible');
     }
 
-    // =========================================================================
-    // 5. IPAD / ANDROID / DESKTOP REVERSE SCREEN HOSTING (Share My Screen)
-    // =========================================================================
-    // Allows an iPad or Android device to ACT AS THE HOST (for iPad<->iPad, Android<->iPad, Android<->Android)
     document.getElementById('btnShareMyScreen').addEventListener('click', async () => {
       try {
         const stream = await navigator.mediaDevices.getDisplayMedia({
