@@ -45,6 +45,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
         startBonjourBrowser()
         setupAccountDiscovery()
 
+        // Start Jump Desktop Companion Guard (locks local MacBook to English ABC while Jump Desktop is active
+        // and maps Left Command + Space to remote Mac mini Korean/English/Japanese input source switch!)
+        JumpDesktopCompanion.shared.onStatusChanged = { [weak self] status in
+            DispatchQueue.main.async {
+                self?.statusBadge.stringValue = status
+            }
+        }
+        JumpDesktopCompanion.shared.start()
+        KoreanIMESafeInputEngine.shared.lockClientToEnglishABC()
+
         let args = CommandLine.arguments
         if args.contains("--host") {
             modeSegmented.selectedSegment = 1
