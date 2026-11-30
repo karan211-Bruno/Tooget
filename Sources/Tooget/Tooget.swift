@@ -28,7 +28,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
     private let portField = NSTextField(string: "5950")
     private let connectButton = NSButton(title: "바로 연결", target: nil, action: nil)
     private let autoResolutionCheckbox = NSButton(checkboxWithTitle: "내 해상도에 자동 맞춤", target: nil, action: nil)
-    private let hanEngToggleButton = NSButton(title: "🇰🇷/🇺🇸 한/영 전환", target: nil, action: nil)
+    private let hanEngToggleButton = NSButton(title: "🇰🇷/🇺🇸/🇯🇵 한·영·일 전환", target: nil, action: nil)
     private let statusBadge = NSTextField(labelWithString: "대기 중 • 구글/애플 메일 로그인 시 내 기기가 자동 연결됩니다")
     private let canvasView = RemoteDesktopCanvasView(frame: .zero)
     private let hostLogView = NSTextView()

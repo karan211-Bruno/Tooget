@@ -93,7 +93,12 @@ public enum UniversalKeyMap {
         "F9": 101, "F11": 103, "F13": 105, "F16": 106, "F14": 107, "F10": 109, "F12": 111,
         "F15": 113, "Help": 114, "Home": 115, "PageUp": 116, "Delete": 117, "F4": 118,
         "End": 119, "F2": 120, "PageDown": 121, "F1": 122, "ArrowLeft": 123, "ArrowRight": 124,
-        "ArrowDown": 125, "ArrowUp": 126, "HangulMode": 104, "KanaMode": 104
+        "ArrowDown": 125, "ArrowUp": 126,
+        // Korean & Japanese (JIS / IME) dedicated physical keys
+        "HangulMode": 104, "Lang1": 104, "KanaMode": 104, // macOS Kana (かな) / Korean Han/Eng
+        "HanjaMode": 102, "Lang2": 102, "Eisu": 102,      // macOS Eisu (英数)
+        "IntlYen": 93, "IntlRo": 94, "Convert": 104, "NonConvert": 102,
+        "JapaneseMode": 104
     ]
 
     public static let macToUniversal: [UInt16: String] = {

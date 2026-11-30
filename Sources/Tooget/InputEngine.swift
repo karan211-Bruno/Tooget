@@ -32,11 +32,31 @@ public final class KoreanIMESafeInputEngine {
 
     @discardableResult
     public func toggleHostKoreanEnglishInputSource() -> String {
-        let currentID = currentInputSourceID()
-        let isCurrentlyKorean = currentID.lowercased().contains("korean") || currentID.lowercased().contains("hangul")
+        let currentID = currentInputSourceID().lowercased()
+        let isCurrentlyKorean = currentID.contains("korean") || currentID.contains("hangul")
+        let isCurrentlyJapanese = currentID.contains("japanese") || currentID.contains("kotoeri") || currentID.contains("mozc") || currentID.contains("atok")
+
+        // Check if Japanese input source is enabled on this Mac
+        let hasJapanese = isInputSourceInstalled(matchingAny: [
+            "com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese",
+            "com.apple.inputmethod.Kotoeri.Japanese",
+            "com.apple.inputmethod.Kotoeri.KanaTyping.Japanese",
+            "com.google.inputmethod.Japanese.base"
+        ])
 
         if isCurrentlyKorean {
-            selectInputSource(matchingAny: ["com.apple.keylayout.ABC", "com.apple.keylayout.US"])
+            if hasJapanese {
+                // Cycle: Korean -> Japanese -> English (or direct toggle)
+                _ = selectInputSource(matchingAny: [
+                    "com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese",
+                    "com.apple.inputmethod.Kotoeri.Japanese",
+                    "com.google.inputmethod.Japanese.base"
+                ])
+            } else {
+                _ = selectInputSource(matchingAny: ["com.apple.keylayout.ABC", "com.apple.keylayout.US"])
+            }
+        } else if isCurrentlyJapanese {
+            _ = selectInputSource(matchingAny: ["com.apple.keylayout.ABC", "com.apple.keylayout.US"])
         } else {
             let switched = selectInputSource(matchingAny: [
                 "com.apple.inputmethod.Korean.2SetKorean",
@@ -44,9 +64,30 @@ public final class KoreanIMESafeInputEngine {
                 "com.apple.inputmethod.Korean.3SetKorean",
                 "com.apple.inputmethod.Korean.390Sebulshik"
             ])
-            if !switched {
+            if !switched && hasJapanese {
+                _ = selectInputSource(matchingAny: [
+                    "com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese",
+                    "com.apple.inputmethod.Kotoeri.Japanese",
+                    "com.google.inputmethod.Japanese.base"
+                ])
+            } else if !switched {
                 injectShortcutKey(virtualKey: 49, flags: .maskControl)
             }
+        }
+        return currentInputSourceDisplayName()
+    }
+
+    @discardableResult
+    public func switchHostToJapaneseInputSource() -> String {
+        let switched = selectInputSource(matchingAny: [
+            "com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese",
+            "com.apple.inputmethod.Kotoeri.Japanese",
+            "com.apple.inputmethod.Kotoeri.KanaTyping.Japanese",
+            "com.google.inputmethod.Japanese.base"
+        ])
+        if !switched {
+            // Press macOS JIS Kana key (virtualKey 104) to activate Japanese input
+            injectShortcutKey(virtualKey: 104, flags: [])
         }
         return currentInputSourceDisplayName()
     }
@@ -60,11 +101,30 @@ public final class KoreanIMESafeInputEngine {
     }
 
     public func currentInputSourceDisplayName() -> String {
-        let id = currentInputSourceID()
-        if id.lowercased().contains("korean") {
-            return "한글 (2벌식)"
+        let id = currentInputSourceID().lowercased()
+        if id.contains("korean") || id.contains("hangul") {
+            return "🇰🇷 한글 (2벌식)"
+        } else if id.contains("japanese") || id.contains("kotoeri") || id.contains("mozc") || id.contains("atok") {
+            return "🇯🇵 일본어 (로마자/한자 변환)"
         }
-        return "영문 (ABC)"
+        return "🇺🇸 영문 (ABC)"
+    }
+
+    private func isInputSourceInstalled(matchingAny targetIDs: [String]) -> Bool {
+        guard let cfList = TISCreateInputSourceList(nil, false)?.takeRetainedValue() as? [TISInputSource] else {
+            return false
+        }
+        for targetID in targetIDs {
+            for source in cfList {
+                if let idPtr = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) {
+                    let sourceID = Unmanaged<CFString>.fromOpaque(idPtr).takeUnretainedValue() as String
+                    if sourceID == targetID || sourceID.hasPrefix(targetID) {
+                        return true
+                    }
+                }
+            }
+        }
+        return false
     }
 
     @discardableResult
@@ -90,6 +150,18 @@ public final class KoreanIMESafeInputEngine {
 
     /// Translates incoming key events from macOS, Windows, or Ubuntu clients into native macOS CGKeyCode events.
     public func injectKeyEvent(_ payload: KeyEventPayload) {
+        if payload.universalCode == "JapaneseMode" || payload.universalCode == "KanaMode" {
+            if payload.isKeyDown {
+                _ = switchHostToJapaneseInputSource()
+            }
+            return
+        }
+        if payload.universalCode == "Eisu" || payload.universalCode == "Lang2" {
+            if payload.isKeyDown {
+                _ = selectInputSource(matchingAny: ["com.apple.keylayout.ABC", "com.apple.keylayout.US"])
+            }
+            return
+        }
         if payload.isIMEToggle || payload.universalCode == "HangulMode" {
             if payload.isKeyDown {
                 _ = toggleHostKoreanEnglishInputSource()

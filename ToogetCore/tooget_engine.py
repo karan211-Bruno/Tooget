@@ -122,6 +122,16 @@ UNIVERSAL_KEY_TABLE: Dict[str, Tuple[int, int, int, int, int]] = {
     "MetaRight":    (54,  0x5C, 0x5C, 134, 118),
     "ControlRight": (62,  0x1D, 0xA3, 105, 114),
     "HangulMode":   (104, 0x72, 0x15, 130, 204), # VK_HANGUL (0x15), X11 Hangul (130), Android LANGUAGE_SWITCH (204)
+    "Lang1":        (104, 0x72, 0x15, 130, 204), # Korean Han/Eng or Japanese Kana (かな)
+    "KanaMode":     (104, 0x70, 0x15, 101, 218), # Japanese Hiragana/Katakana / Kana (かな)
+    "JapaneseMode": (104, 0x29, 0xF3, 49,  211), # Japanese Zenkaku/Hankaku (半角/全角) / Kana
+    "HanjaMode":    (102, 0x71, 0x19, 131, 212), # Korean Hanja (한자) or Japanese Kanji
+    "Lang2":        (102, 0x71, 0x1A, 102, 213), # macOS Eisu (英数) / IME Off
+    "Eisu":         (102, 0x71, 0x1A, 102, 213), # macOS Eisu (英数)
+    "Convert":      (104, 0x79, 0x1C, 100, 214), # Japanese Henkan (変換)
+    "NonConvert":   (102, 0x7B, 0x1D, 102, 213), # Japanese Muhenkan (無変換)
+    "IntlYen":      (93,  0x7D, 0xDC, 132, 216), # Japanese Yen (¥)
+    "IntlRo":       (94,  0x73, 0xE2, 97,  215), # Japanese Ro (ろ)
     "Escape":       (53,  0x01, 0x1B, 9,   111),
     "Delete":       (117, 0x53, 0x2E, 119, 112),
     "Home":         (115, 0x47, 0x24, 110, 122),
@@ -212,8 +222,40 @@ class CrossPlatformInputInjector:
             self.current_ime_state = "Ubuntu 한/영 (Hangul/IBus/Fcitx) 전환됨"
         return self.current_ime_state
 
+    def switch_to_japanese(self) -> str:
+        """Switches or toggles Japanese IME (Romaji / Hiragana / Kanji) on macOS, Windows, Ubuntu, or Android."""
+        if self.target_mode == "android_adb":
+            self._adb_cmd(["shell", "input", "keyevent", "211"])  # KEYCODE_ZENKAKU_HANKAKU
+            self.current_ime_state = "🇯🇵 Android 일본어 (Zenkaku/Hankaku) 전환됨"
+            return self.current_ime_state
+
+        if HOST_OS == "Darwin":
+            # Press macOS JIS Kana key (CGKeyCode 104) or Ctrl+Shift+J (macOS Japanese Romaji shortcut)
+            self._inject_mac_key(104, True)
+            self._inject_mac_key(104, False)
+            self.current_ime_state = "🇯🇵 macOS 일본어 (かな / 로마자·한자 변환) 전환됨"
+        elif HOST_OS == "Windows":
+            # Send Alt+~ (VK_KANJI 0x19 / 0xF3 Zenkaku/Hankaku) or Win+Space to activate Japanese MS-IME
+            self._inject_windows_vk(0x19, 0x29, True)
+            self._inject_windows_vk(0x19, 0x29, False)
+            self.current_ime_state = "🇯🇵 Windows 일본어 (半角/全角 MS-IME) 전환됨"
+        elif HOST_OS == "Linux":
+            if shutil.which("ibus"):
+                subprocess.Popen(["ibus", "engine", "mozc-jp"])
+            elif shutil.which("fcitx5-remote"):
+                subprocess.Popen(["fcitx5-remote", "-s", "mozc"])
+            elif shutil.which("xdotool"):
+                subprocess.Popen(["xdotool", "key", "Zenkaku_Hankaku"])
+            self.current_ime_state = "🇯🇵 Ubuntu 일본어 (Mozc / Zenkaku_Hankaku) 전환됨"
+        return self.current_ime_state
+
     def inject_key(self, universal_code: str, is_down: bool, shift: bool = False, ctrl: bool = False, alt: bool = False, meta: bool = False, is_ime_toggle: bool = False):
-        if is_ime_toggle or universal_code in ("HangulMode", "KanaMode"):
+        if universal_code in ("JapaneseMode", "KanaMode"):
+            if is_down:
+                self.switch_to_japanese()
+            return
+
+        if is_ime_toggle or universal_code in ("HangulMode", "Lang1"):
             if is_down:
                 self.toggle_korean_english()
             return

@@ -128,7 +128,8 @@
       <select id="deviceSelect" title="같은 구글/애플 이메일로 로그인된 내 기기들로 즉시 이동합니다">
         <option value="">🔗 내 계정 기기 자동 연결...</option>
       </select>
-      <button class="han-eng" id="btnHanEng">🇰🇷/🇺🇸 한/영 전환</button>
+      <button class="han-eng" id="btnHanEng" title="원격 호스트의 한국어/영문/일본어 입력기를 전환합니다">🇰🇷/🇺🇸 한/영 전환</button>
+      <button class="han-eng" id="btnJapanese" title="원격 호스트의 일본어(로마자→히라가나/한자 변환) 입력기를 켭니다">🇯🇵 일본어(かな)</button>
       <button id="btnMatchRes" class="primary">📐 내 화면에 해상도 맞춤</button>
       <button id="btnToggleVK">⌨️ 터치 키보드</button>
       <button id="btnShareMyScreen">📡 내 화면 공유(호스트)</button>
@@ -444,6 +445,18 @@
       canvas.focus();
     });
 
+    document.getElementById('btnJapanese').addEventListener('click', () => {
+      sendJSON({
+        type: 'keyEvent',
+        universalCode: 'JapaneseMode',
+        isKeyDown: true,
+        isAutoRepeat: false,
+        shiftKey: false, ctrlKey: false, altKey: false, metaKey: false,
+        isIMEToggle: false
+      });
+      canvas.focus();
+    });
+
     function getNormalizedCoords(clientX, clientY) {
       const rect = canvas.getBoundingClientRect();
       const x = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
@@ -491,7 +504,7 @@
         ['Comma',',','<'], ['Period','.','>']
       ],
       [
-        ['HangulMode','한/영','IME'], ['Tab','Tab','⇥'], ['Space','간격 (Space)','Space'],
+        ['HangulMode','한/영','KR/EN'], ['JapaneseMode','일본어','かな/JP'], ['Tab','Tab','⇥'], ['Space','간격 / 한자변환 (Space)','Space'],
         ['ArrowLeft','←',''], ['ArrowDown','↓',''], ['ArrowUp','↑',''], ['ArrowRight','→','']
       ]
     ];
