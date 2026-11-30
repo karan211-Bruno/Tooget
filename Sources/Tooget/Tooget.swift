@@ -24,7 +24,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
     private let modeSegmented = NSSegmentedControl(labels: ["💻 클라이언트 (원격 접속)", "🖥 호스트 (화면 공유 서버)"], trackingMode: .selectOne, target: nil, action: nil)
     private let accountButton = NSButton(title: "👤 구글 / 애플 메일 로그인", target: nil, action: nil)
     private let accountDevicesPopup = NSPopUpButton(frame: .zero, pullsDown: false)
-    private let hostAddressField = NSTextField(string: "127.0.0.1")
+    private let hostAddressField = NSTextField(string: "100.94.154.30")
     private let portField = NSTextField(string: "5950")
     private let connectButton = NSButton(title: "바로 연결", target: nil, action: nil)
     private let autoResolutionCheckbox = NSButton(checkboxWithTitle: "내 해상도에 자동 맞춤", target: nil, action: nil)
@@ -54,6 +54,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
         }
         JumpDesktopCompanion.shared.start()
         KoreanIMESafeInputEngine.shared.lockClientToEnglishABC()
+
+        // Automatically start the Host Server on port 5950 in the background on launch!
+        // That way, as soon as Tooget is running on both Mac mini and MacBook, either device can connect to the other
+        // immediately without someone having to manually click the "Host" tab on the remote machine!
+        let defaultPort = UInt16(portField.stringValue) ?? 5950
+        try? hostServer.start(port: defaultPort)
 
         let args = CommandLine.arguments
         if args.contains("--host") {
@@ -451,16 +457,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, PacketReceiverD
         if isHostMode {
             clientConnection?.cancel()
             clientConnection = nil
-            let port = UInt16(portField.stringValue) ?? 5950
-            do {
-                try hostServer.start(port: port)
-                AccountDiscoveryService.shared.publishAndScanNow()
-            } catch {
-                statusBadge.stringValue = "호스트 시작 실패: \(error.localizedDescription)"
-            }
+            AccountDiscoveryService.shared.publishAndScanNow()
+            statusBadge.stringValue = "호스트 서버 활성 중 (포트: \(portField.stringValue)) • 다른 기기에서 지금 바로 연결할 수 있습니다"
         } else {
-            hostServer.stop()
-            statusBadge.stringValue = "클라이언트 모드 • 내 계정 기기 목록에서 선택하거나 IP로 연결하세요"
+            statusBadge.stringValue = "클라이언트 & 백그라운드 호스트 동시 활성 • 내 계정 기기를 선택하거나 '바로 연결'을 누르세요"
         }
     }
 

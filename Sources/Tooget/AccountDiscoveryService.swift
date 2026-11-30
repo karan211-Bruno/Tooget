@@ -172,7 +172,61 @@ public final class AccountDiscoveryService {
             }
         }
 
+        // 4. Automatically discover all devices under the user's Tailscale account (Mac mini, iPad Pro, Linux, Windows, Android)
+        scanTailscaleAccountPeers()
+
         notifyPeersUpdated()
+    }
+
+    private func scanTailscaleAccountPeers() {
+        let tailscaleBins = [
+            "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
+            "/usr/local/bin/tailscale",
+            "/opt/homebrew/bin/tailscale"
+        ]
+        guard let bin = tailscaleBins.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return }
+
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: bin)
+        proc.arguments = ["status", "--json"]
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        proc.standardError = FileHandle.nullDevice
+        do {
+            try proc.run()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            proc.waitUntilExit()
+            guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let peerMap = root["Peer"] as? [String: [String: Any]] else { return }
+
+            for (_, info) in peerMap {
+                guard let hostName = info["HostName"] as? String,
+                      let ips = info["TailscaleIPs"] as? [String],
+                      let ipv4 = ips.first(where: { !$0.contains(":") }) else { continue }
+                let osRaw = (info["OS"] as? String) ?? "Device"
+                let online = (info["Online"] as? Bool) ?? false
+                // Prioritize online devices or Mac/Windows/Linux hosts
+                guard online || hostName.lowercased().contains("macmini") || hostName.lowercased().contains("acer") else { continue }
+
+                let devID = "ts-\(hostName)"
+                if peers[devID] == nil {
+                    peers[devID] = AccountPeerDevice(
+                        device_id: devID,
+                        device_name: hostName,
+                        os: osRaw,
+                        provider: provider.isEmpty ? "google" : provider,
+                        email_masked: email,
+                        account_hash: accountHash,
+                        ips: [ipv4],
+                        primary_ip: ipv4,
+                        tcp_port: 5950,
+                        http_port: 8080,
+                        is_host: true,
+                        timestamp: Int(Date().timeIntervalSince1970)
+                    )
+                }
+            }
+        } catch {}
     }
 
     private func buildPresenceRecord() -> AccountPeerDevice {
