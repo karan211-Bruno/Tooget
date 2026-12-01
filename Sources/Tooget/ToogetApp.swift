@@ -429,21 +429,31 @@ public final class ToogetMenuBarController: NSObject, NSApplicationDelegate {
                    (1 << CGEventType.keyUp.rawValue) |
                    (1 << CGEventType.flagsChanged.rawValue)
 
-        guard let tap = CGEvent.tapCreate(
+        // Use `.cghidEventTap` first so Left Command + Space is intercepted BEFORE macOS Spotlight sees it!
+        let tap = CGEvent.tapCreate(
+            tap: .cghidEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: CGEventMask(mask),
+            callback: toogetEventTapCallback,
+            userInfo: Unmanaged.passUnretained(self).toOpaque()
+        ) ?? CGEvent.tapCreate(
             tap: .cgSessionEventTap,
             place: .headInsertEventTap,
             options: .defaultTap,
             eventsOfInterest: CGEventMask(mask),
             callback: toogetEventTapCallback,
             userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
+        )
+
+        guard let createdTap = tap else {
             return
         }
 
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, createdTap, 0)
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        eventTap = tap
+        CGEvent.tapEnable(tap: createdTap, enable: true)
+        eventTap = createdTap
         runLoopSource = source
     }
 
@@ -554,7 +564,7 @@ public final class ToogetMenuBarController: NSObject, NSApplicationDelegate {
                 guard let ev = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: down) else { return }
                 ev.flags = flags
                 ev.setIntegerValueField(.eventSourceUserData, value: Self.syntheticEventTag)
-                ev.post(tap: .cgSessionEventTap)
+                ev.post(tap: .cghidEventTap)
             }
 
             // Release Left Command temporarily so Jump Desktop doesn't merge Command + Control + Space
