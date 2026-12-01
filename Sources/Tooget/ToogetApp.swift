@@ -149,13 +149,17 @@ public final class ToogetMenuBarController: NSObject, NSApplicationDelegate {
         updateStatusBarTitle()
     }
 
+    private func hasEventTapPermission() -> Bool {
+        return eventTap != nil || (CGPreflightListenEventAccess() && CGPreflightPostEventAccess()) || AXIsProcessTrusted()
+    }
+
     private func updateStatusBarTitle() {
         guard let button = statusItem?.button else { return }
         if !isGuardEnabled {
             button.title = "Tooget(꺼짐)"
             return
         }
-        if !AXIsProcessTrusted() {
+        if !hasEventTapPermission() {
             button.title = "⚠️ Tooget"
             return
         }
@@ -168,7 +172,7 @@ public final class ToogetMenuBarController: NSObject, NSApplicationDelegate {
 
     private func rebuildMenu() {
         let menu = NSMenu()
-        let trusted = AXIsProcessTrusted()
+        let tapReady = hasEventTapPermission()
 
         // 1. Live Status Header
         let statusTitle: String
@@ -182,12 +186,12 @@ public final class ToogetMenuBarController: NSObject, NSApplicationDelegate {
         let headerItem = NSMenuItem(title: statusTitle, action: nil, keyEquivalent: "")
         menu.addItem(headerItem)
 
-        // 2. Accessibility Permission Status
-        if trusted {
-            let permOk = NSMenuItem(title: "✅ 손쉬운 사용 권한 정상 (⌘+Space 핫키 활성)", action: nil, keyEquivalent: "")
+        // 2. macOS 27 Input Monitoring / Event Access Status
+        if tapReady {
+            let permOk = NSMenuItem(title: "✅ 키보드 제어 권한 정상 (⌘+Space 핫키 작동 중)", action: nil, keyEquivalent: "")
             menu.addItem(permOk)
         } else {
-            let permNeeded = NSMenuItem(title: "⚠️ 손쉬운 사용 권한 허용하기 (클릭 후 Tooget 켜기)", action: #selector(openAccessibilitySettings), keyEquivalent: "")
+            let permNeeded = NSMenuItem(title: "⚠️ 입력 모니터링 권한 허용하기 (클릭 후 Tooget 켜기)", action: #selector(openAccessibilitySettings), keyEquivalent: "")
             permNeeded.target = self
             menu.addItem(permNeeded)
         }
@@ -262,9 +266,9 @@ public final class ToogetMenuBarController: NSObject, NSApplicationDelegate {
     // MARK: - Menu Actions
 
     @objc private func openAccessibilitySettings() {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(options)
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+        _ = CGRequestListenEventAccess()
+        _ = CGRequestPostEventAccess()
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
             NSWorkspace.shared.open(url)
         }
     }
@@ -399,24 +403,28 @@ public final class ToogetMenuBarController: NSObject, NSApplicationDelegate {
     // MARK: - CGEventTap (Left Command + Space -> Clean Remote Server Switch Sequence)
 
     private func attemptStartEventTap(promptIfNeeded: Bool) {
-        if promptIfNeeded && !AXIsProcessTrusted() {
-            let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-            _ = AXIsProcessTrustedWithOptions(options)
+        if promptIfNeeded {
+            if !CGPreflightListenEventAccess() {
+                _ = CGRequestListenEventAccess()
+            }
+            if !CGPreflightPostEventAccess() {
+                _ = CGRequestPostEventAccess()
+            }
         }
 
-        if AXIsProcessTrusted() {
-            startEventTap()
+        startEventTap()
+        if eventTap != nil {
             permissionPollTimer?.invalidate()
             permissionPollTimer = nil
             rebuildMenu()
         } else if permissionPollTimer == nil {
-            // Lightly check once per second until user flips Accessibility switch on, then stop timer forever!
+            // Lightly check until Input Monitoring / PostEvent permission is granted, then stop timer forever!
             permissionPollTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
                 guard let self = self else { return }
-                if AXIsProcessTrusted() {
+                self.startEventTap()
+                if self.eventTap != nil {
                     self.permissionPollTimer?.invalidate()
                     self.permissionPollTimer = nil
-                    self.startEventTap()
                     self.rebuildMenu()
                 }
             }
