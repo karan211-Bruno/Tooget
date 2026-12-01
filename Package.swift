@@ -14,14 +14,9 @@ let package = Package(
             name: "Tooget",
             linkerSettings: [
                 .linkedFramework("AppKit"),
-                .linkedFramework("ScreenCaptureKit"),
-                .linkedFramework("VideoToolbox"),
-                .linkedFramework("CoreMedia"),
-                .linkedFramework("CoreVideo"),
-                .linkedFramework("CoreGraphics"),
-                .linkedFramework("Network"),
                 .linkedFramework("Carbon"),
-                .linkedFramework("AVFoundation")
+                .linkedFramework("CoreGraphics"),
+                .linkedFramework("ApplicationServices")
             ]
         ),
         .testTarget(
